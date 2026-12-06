@@ -21,7 +21,7 @@ class AboutScreen extends StatelessWidget {
                 const SizedBox(height: 4),
                 const Text('Manage. Grow. Succeed.', style: TextStyle(color: AppColors.mutedText)),
                 const SizedBox(height: 16),
-                const Text('Version 1.0.0+1', style: TextStyle(color: AppColors.secondaryText)),
+                const Text('Version 1.1.0+2', style: TextStyle(color: AppColors.secondaryText)),
                 const SizedBox(height: 8),
                 const Text('A premium business and financial management application for personal finance, company operations, and international trading.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.secondaryText)),
               ],

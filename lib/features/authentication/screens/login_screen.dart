@@ -154,8 +154,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                 border: Border.all(color: AppColors.borderSoft),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.05),
-                                    blurRadius: 40,
+                                    color: Colors.black.withValues(alpha: 0.42),
+                                    blurRadius: 42,
                                     offset: const Offset(0, 20),
                                   ),
                                 ],

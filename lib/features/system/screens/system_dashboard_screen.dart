@@ -372,15 +372,15 @@ class SystemDashboardScreen extends ConsumerWidget {
             height: 42,
             decoration: BoxDecoration(
               gradient: onLeave
-                  ? const LinearGradient(colors: [Color(0xFFFBF3E2), Color(0xFFF2E2BE)])
-                  : const LinearGradient(colors: [Color(0xFFFBF5E8), Color(0xFFF0E0BC)]),
+                  ? const LinearGradient(colors: [AppColors.warningSoft, AppColors.surfaceSubtle])
+                  : const LinearGradient(colors: [AppColors.softGoldBackground, AppColors.surfaceSubtle]),
               borderRadius: BorderRadius.circular(13),
               border: Border.all(color: accent.withValues(alpha: 0.20)),
             ),
             child: Center(
               child: Text(
                 initials.toUpperCase(),
-                style: TextStyle(color: accent == AppColors.warning ? AppColors.warning : AppColors.deepGold, fontWeight: FontWeight.w800, fontSize: 13),
+                style: TextStyle(color: accent == AppColors.warning ? AppColors.warning : AppColors.brightGold, fontWeight: FontWeight.w800, fontSize: 13),
               ),
             ),
           ),

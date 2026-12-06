@@ -35,7 +35,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final tradingProfit = state.vehicles.where((v) => v.isSold).fold(0.0, (s, v) => s + (v.profit ?? 0));
 
     final totalIncome = personalIncome + companyIncome;
-    final totalExpenses = personalExpense + companyExpense + tradingExpenses;
+    // Vehicle purchases are capital deployed, not operating expenses. Keep
+    // them in the trading module and measure the consolidated balance from
+    // operating cash flow plus realised trading profit.
+    final totalExpenses = personalExpense + companyExpense;
     final totalBalance = totalIncome - totalExpenses + tradingProfit;
     final recent = [...state.personalTransactions, ...state.companyTransactions]..sort((a, b) => b.date.compareTo(a.date));
     final hour = DateTime.now().hour;

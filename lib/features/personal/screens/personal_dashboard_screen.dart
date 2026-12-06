@@ -67,13 +67,13 @@ class PersonalDashboardScreen extends ConsumerWidget {
                   icon: Icons.account_balance_wallet_rounded,
                   footer: [
                     PremiumHeroMetric(
-                      label: 'Monthly income',
+                      label: 'Income',
                       value: AppFormatters.compactCurrency(income),
                       accent: const Color(0xFF7FD6B2),
                       icon: Icons.south_west_rounded,
                     ),
                     PremiumHeroMetric(
-                      label: 'Monthly expenses',
+                      label: 'Expenses',
                       value: AppFormatters.compactCurrency(expense),
                       accent: const Color(0xFFF0A3A3),
                       icon: Icons.north_east_rounded,

@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/routing/app_router.dart';
 import '../../../core/utils/validators.dart';
@@ -38,7 +39,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Enter your email address and we\'ll send a secure reset link.', style: TextStyle(color: Color(0xFFB8B8B8))),
+              const Text('Enter your email address and we\'ll send a secure reset link.', style: TextStyle(color: AppColors.secondaryText)),
               const SizedBox(height: 24),
               TextFormField(controller: _email, validator: AppValidators.email, decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined))),
               const SizedBox(height: 24),

@@ -95,9 +95,13 @@ class _AnimatedMuallimLogoState extends State<AnimatedMuallimLogo> with TickerPr
                     height: size,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(size * 0.28),
-                      color: const Color(0x80FFFFFF),
-                      border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.25 * _glow.value)),
-                      boxShadow: AppShadows.glassShadow,
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF8F1E1), Color(0xFFE6D2A6)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.35 * _glow.value)),
+                      boxShadow: AppShadows.goldGlow(alpha: 0.16),
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(size * 0.28),

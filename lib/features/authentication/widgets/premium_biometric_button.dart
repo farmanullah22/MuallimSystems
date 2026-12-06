@@ -77,7 +77,7 @@ class _PremiumBiometricButtonState extends State<PremiumBiometricButton>
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: const LinearGradient(
-                        colors: [Color(0x80FFFFFF), Color(0x55FFFFFF)],
+                        colors: [Color(0x33D8B66A), Color(0x11B99045)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),

@@ -23,7 +23,7 @@ class MuallimLogo extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppSpacing.cardRadiusSm),
             gradient: const LinearGradient(
-              colors: [Color(0x80FFFFFF), Color(0x60FFFFFF)],
+              colors: [Color(0xFFF8F1E1), Color(0xFFE6D2A6)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -31,7 +31,7 @@ class MuallimLogo extends StatelessWidget {
               color: AppColors.primaryGold.withValues(alpha: borderOpacity),
               width: 1.2,
             ),
-            boxShadow: AppShadows.glassShadow,
+            boxShadow: AppShadows.goldGlow(alpha: 0.14),
           ),
           child: Padding(
             padding: EdgeInsets.all(padding),

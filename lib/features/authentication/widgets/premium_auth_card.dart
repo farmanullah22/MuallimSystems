@@ -20,12 +20,12 @@ class PremiumAuthCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
             gradient: const LinearGradient(
-              colors: [Color(0x85FFFFFF), Color(0x60FFFFFF)],
+              colors: [Color(0xE611161D), Color(0xE60B0E13)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             border: Border.all(
-              color: AppColors.borderGold.withValues(alpha: 0.30),
+              color: AppColors.borderGold.withValues(alpha: 0.24),
               width: 1.0,
             ),
             boxShadow: AppShadows.glassShadow,

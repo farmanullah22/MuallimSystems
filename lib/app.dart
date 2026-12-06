@@ -12,7 +12,9 @@ class MuallimGroupApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Muallim Group',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
+      theme: AppTheme.dark,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.dark,
       routerConfig: router,
     );
   }

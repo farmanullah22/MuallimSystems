@@ -534,9 +534,9 @@ class _MobileNav extends StatelessWidget {
         border: const Border(top: BorderSide(color: AppColors.borderSoft)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
+            color: Colors.black.withValues(alpha: 0.40),
+            blurRadius: 28,
+            offset: const Offset(0, -8),
           ),
         ],
       ),
@@ -592,7 +592,7 @@ class _MobileNavItem extends StatelessWidget {
               Icon(
                 selected ? item.activeIcon : item.icon,
                 size: 21,
-                color: selected ? AppColors.deepGold : AppColors.mutedText,
+                color: selected ? AppColors.brightGold : AppColors.mutedText,
               ),
               const SizedBox(height: 3),
               Text(
@@ -602,7 +602,7 @@ class _MobileNavItem extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? AppColors.deepGold : AppColors.mutedText,
+                  color: selected ? AppColors.brightGold : AppColors.mutedText,
                 ),
               ),
             ],

@@ -118,6 +118,16 @@ class PremiumHeroCard extends StatelessWidget {
           Positioned.fill(
             child: IgnorePointer(child: CustomPaint(painter: const _HeroGridPainter())),
           ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.16)),
+                ),
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
             child: Column(
@@ -216,13 +226,39 @@ class PremiumHeroCard extends StatelessWidget {
                 ],
                 if (footer.isNotEmpty) ...[
                   const SizedBox(height: 22),
-                  Row(
-                    children: [
-                      for (var i = 0; i < footer.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 10),
-                        Expanded(child: footer[i]),
-                      ],
-                    ],
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      // On phones, a three-across metric row squeezes labels
+                      // like "Trading profit". Use a balanced two-up grid
+                      // instead so every label stays legible.
+                      if (constraints.maxWidth < 460 && footer.length > 1) {
+                        final rows = <Widget>[];
+                        for (var i = 0; i < footer.length; i += 2) {
+                          final end = i + 2 <= footer.length ? i + 2 : footer.length;
+                          final rowItems = footer.sublist(i, end);
+                          if (i > 0) rows.add(const SizedBox(height: 8));
+                          rows.add(
+                            Row(
+                              children: [
+                                for (var j = 0; j < rowItems.length; j++) ...[
+                                  if (j > 0) const SizedBox(width: 8),
+                                  Expanded(child: rowItems[j]),
+                                ],
+                              ],
+                            ),
+                          );
+                        }
+                        return Column(children: rows);
+                      }
+                      return Row(
+                        children: [
+                          for (var i = 0; i < footer.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 10),
+                            Expanded(child: footer[i]),
+                          ],
+                        ],
+                      );
+                    },
                   ),
                 ],
               ],

@@ -71,9 +71,9 @@ class _MuallimCardState extends State<MuallimCard> {
         ? [
             ...baseShadows,
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.07),
-              blurRadius: 28,
-              offset: const Offset(0, 12),
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 30,
+              offset: const Offset(0, 14),
             ),
           ]
         : baseShadows;

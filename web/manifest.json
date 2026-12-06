@@ -1,12 +1,12 @@
 {
-    "name": "muallim_group",
-    "short_name": "muallim_group",
+    "name": "Muallim Group",
+    "short_name": "Muallim",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#050607",
+    "theme_color": "#050607",
+    "description": "A consolidated workspace for personal finance, company operations and trading.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

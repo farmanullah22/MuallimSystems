@@ -109,7 +109,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 22),
                 const Center(
                   child: Text(
-                    'Muallim Group  ·  Business Suite  ·  v1.0.0',
+                    'Muallim Group  ·  Business Suite  ·  v1.1.0',
                     style: TextStyle(color: AppColors.mutedText, fontSize: 11),
                   ),
                 ),
