@@ -88,13 +88,13 @@ class TradingDashboardScreen extends ConsumerWidget {
                   icon: Icons.trending_up_rounded,
                   footer: [
                     PremiumHeroMetric(
-                      label: 'Total investment',
+                      label: 'Investment',
                       value: AppFormatters.compactCurrency(investment),
                       accent: AppColors.brightGold,
                       icon: Icons.account_balance_wallet_rounded,
                     ),
                     PremiumHeroMetric(
-                      label: 'Container costs',
+                      label: 'Container',
                       value: AppFormatters.compactCurrency(shipping),
                       accent: const Color(0xFF9FC4EA),
                       icon: Icons.local_shipping_rounded,

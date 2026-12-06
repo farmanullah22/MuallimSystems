@@ -214,7 +214,7 @@ class SettingsScreen extends StatelessWidget {
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
-                            'Primary owner  ·  Full workspace access',
+                            'Primary owner  ·  Full access',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: AppColors.onInkFaint, fontSize: 10.5),

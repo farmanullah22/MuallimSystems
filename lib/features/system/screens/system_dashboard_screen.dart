@@ -65,7 +65,7 @@ class SystemDashboardScreen extends ConsumerWidget {
                   icon: Icons.business_center_rounded,
                   footer: [
                     PremiumHeroMetric(
-                      label: 'Company income',
+                      label: 'Income',
                       value: AppFormatters.compactCurrency(income),
                       accent: const Color(0xFF7FD6B2),
                       icon: Icons.south_west_rounded,

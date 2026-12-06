@@ -31,58 +31,40 @@ class PremiumPageHeader extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 680;
-        final titleStyle = AppTextStyles.h1.copyWith(fontSize: compact ? 25 : 30);
+        final titleStyle = AppTextStyles.h1.copyWith(
+          fontSize: compact ? 25 : 30,
+        );
 
-        final main = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        final eyebrowRow = eyebrow == null
+            ? null
+            : Row(
                 children: [
-                  if (eyebrow != null) ...[
-                    Row(
-                      children: [
-                        Container(
-                          width: 16,
-                          height: 2,
-                          decoration: BoxDecoration(
-                            gradient: AppColors.goldGradient,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            eyebrow!.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.overline.copyWith(color: AppColors.deepGold, letterSpacing: 1.6),
-                          ),
-                        ),
-                      ],
+                  Container(
+                    width: 16,
+                    height: 2,
+                    decoration: BoxDecoration(
+                      gradient: AppColors.goldGradient,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    const SizedBox(height: 10),
-                  ],
-                  Text(title, style: titleStyle),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      subtitle!,
-                      maxLines: 2,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      eyebrow!.toUpperCase(),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.secondaryText, fontSize: 13, height: 1.45),
+                      style: AppTextStyles.overline.copyWith(
+                        color: AppColors.deepGold,
+                        letterSpacing: 1.6,
+                      ),
                     ),
-                  ],
+                  ),
                 ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            if (!compact)
-              for (final action in actions) ...[
-                action,
-                const SizedBox(width: 10),
-              ],
+              );
+
+        final commands = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             if (onNotificationsTap != null) ...[
               _HeaderIconButton(
                 icon: Icons.notifications_none_rounded,
@@ -91,31 +73,91 @@ class PremiumPageHeader extends StatelessWidget {
               ),
               const SizedBox(width: 10),
             ],
-            _HeaderAvatar(
-              text: avatarText,
-              onTap: onProfileTap,
-            ),
+            _HeaderAvatar(text: avatarText, onTap: onProfileTap),
           ],
         );
 
-        if (compact && actions.isNotEmpty) {
+        final titleBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: titleStyle,
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ],
+        );
+
+        if (compact) {
+          // Keep the profile and notification controls in a dedicated top row
+          // on phones so a long greeting can never push them off-screen.
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              main,
-              const SizedBox(height: 16),
-              Wrap(spacing: 10, runSpacing: 10, children: actions),
+              Row(
+                children: [
+                  Expanded(child: eyebrowRow ?? const SizedBox.shrink()),
+                  commands,
+                ],
+              ),
+              const SizedBox(height: 12),
+              titleBlock,
+              if (actions.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Wrap(spacing: 10, runSpacing: 10, children: actions),
+              ],
             ],
           );
         }
-        return main;
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (eyebrowRow != null) ...[
+                    eyebrowRow,
+                    const SizedBox(height: 10),
+                  ],
+                  titleBlock,
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            for (final action in actions) ...[
+              action,
+              const SizedBox(width: 10),
+            ],
+            commands,
+          ],
+        );
       },
     );
   }
 }
 
 class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({required this.icon, required this.onTap, this.showDot = false});
+  const _HeaderIconButton({
+    required this.icon,
+    required this.onTap,
+    this.showDot = false,
+  });
 
   final IconData icon;
   final VoidCallback onTap;
@@ -178,7 +220,11 @@ class _HeaderAvatar extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: const LinearGradient(
-            colors: [AppColors.lightGold, AppColors.primaryGold, AppColors.secondaryGold],
+            colors: [
+              AppColors.lightGold,
+              AppColors.primaryGold,
+              AppColors.secondaryGold,
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -194,7 +240,12 @@ class _HeaderAvatar extends StatelessWidget {
         child: Center(
           child: Text(
             text,
-            style: const TextStyle(color: Color(0xFF1A1405), fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.4),
+            style: const TextStyle(
+              color: Color(0xFF1A1405),
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              letterSpacing: 0.4,
+            ),
           ),
         ),
       ),
