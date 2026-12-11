@@ -60,6 +60,21 @@ class NotificationsScreen extends ConsumerWidget {
                           ],
                         );
 
+                        final actions = Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _MarkAllPill(
+                              enabled: unread > 0,
+                              onTap: () => ref.read(appStateProvider.notifier).markAllNotificationsRead(),
+                            ),
+                            _ClearPill(
+                              enabled: notifications.isNotEmpty,
+                              onTap: () => _confirmClear(context, ref),
+                            ),
+                          ],
+                        );
+
                         return compact
                             ? Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,21 +83,16 @@ class NotificationsScreen extends ConsumerWidget {
                                   const SizedBox(height: 12),
                                   Padding(
                                     padding: EdgeInsets.only(left: canPop ? 54 : 0),
-                                    child: _MarkAllPill(
-                                      enabled: unread > 0,
-                                      onTap: () => ref.read(appStateProvider.notifier).markAllNotificationsRead(),
-                                    ),
+                                    child: actions,
                                   ),
                                 ],
                               )
                             : Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Expanded(child: heading),
                                   const SizedBox(width: 10),
-                                  _MarkAllPill(
-                                    enabled: unread > 0,
-                                    onTap: () => ref.read(appStateProvider.notifier).markAllNotificationsRead(),
-                                  ),
+                                  actions,
                                 ],
                               );
                       },
@@ -161,7 +171,7 @@ class NotificationsScreen extends ConsumerWidget {
                                                 style: const TextStyle(color: AppColors.mutedText, fontSize: 10.5, fontWeight: FontWeight.w500),
                                               ),
                                               const SizedBox(width: 6),
-                                              const Text('·', style: TextStyle(color: AppColors.faintText, fontSize: 10.5)),
+                                              const Text('•', style: TextStyle(color: AppColors.faintText, fontSize: 10.5)),
                                               const SizedBox(width: 6),
                                               Text(
                                                 meta.label,
@@ -190,6 +200,25 @@ class NotificationsScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Clear notifications'),
+        content: const Text('Remove all local notifications from this device? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Clear', style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(appStateProvider.notifier).clearNotifications();
   }
 
   _NotificationMeta _metaFor(String title, String message) {
@@ -333,6 +362,44 @@ class _MarkAllPill extends StatelessWidget {
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ClearPill extends StatelessWidget {
+  const _ClearPill({required this.enabled, required this.onTap});
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(20),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: enabled ? AppColors.errorSoft : AppColors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: enabled ? AppColors.error.withValues(alpha: 0.28) : AppColors.borderSoft),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.delete_sweep_outlined, size: 15, color: enabled ? AppColors.error : AppColors.mutedText),
+              const SizedBox(width: 5),
+              Text(
+                'Clear',
+                style: TextStyle(color: enabled ? AppColors.error : AppColors.mutedText, fontSize: 11.5, fontWeight: FontWeight.w600),
               ),
             ],
           ),

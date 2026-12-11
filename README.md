@@ -4,6 +4,13 @@ Muallim Group - Manage. Grow. Succeed.
 
 A premium Flutter business management app for personal finance, company operations, payroll, and vehicle trading.
 
+## Backend (optional)
+
+A standalone Node.js/Express REST API lives in [`backend/`](backend/README.md).
+It mirrors the app's domain model, provides authentication, reports, backups, and
+document storage, and runs on `http://localhost:4000` by default. The Flutter app
+is still offline-first and does not require the server.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.

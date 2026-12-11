@@ -1,5 +1,8 @@
 ﻿import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../data/auth/auth_notifier.dart';
 import '../../features/authentication/screens/splash_screen.dart';
 import '../../features/authentication/screens/welcome_screen.dart';
 import '../../features/authentication/screens/login_screen.dart';
@@ -72,10 +75,43 @@ class AppRoutes {
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 final _shellNavigatorKey = GlobalKey<NavigatorState>();
 
-GoRouter createRouter() {
+GoRouter createRouter(WidgetRef ref) {
+  final publicRoutes = <String>{
+    AppRoutes.splash,
+    AppRoutes.welcome,
+    AppRoutes.login,
+    AppRoutes.forgotPassword,
+    AppRoutes.resetPassword,
+    AppRoutes.biometric,
+    AppRoutes.setup,
+  };
+
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: AppRoutes.splash,
+    redirect: (context, state) {
+      final auth = ref.read(authStateProvider);
+      final location = state.matchedLocation;
+
+      // The animated splash always decides where to go once it finishes.
+      if (location == AppRoutes.splash) return null;
+
+      if (auth.needsSetup) {
+        if (location == AppRoutes.setup) return null;
+        if (location == AppRoutes.welcome) return null;
+        return AppRoutes.setup;
+      }
+
+      if (!auth.isAuthenticated) {
+        if (location == AppRoutes.setup) return AppRoutes.login;
+        if (publicRoutes.contains(location)) return null;
+        return AppRoutes.login;
+      }
+
+      // Authenticated users never need the auth screens.
+      if (publicRoutes.contains(location)) return AppRoutes.home;
+      return null;
+    },
     routes: [
       GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashScreen()),
       GoRoute(path: AppRoutes.welcome, builder: (_, _) => const WelcomeScreen()),
@@ -142,5 +178,3 @@ GoRouter createRouter() {
     ],
   );
 }
-
-

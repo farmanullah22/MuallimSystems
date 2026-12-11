@@ -1,13 +1,18 @@
-﻿import 'package:fl_chart/fl_chart.dart';
+﻿import 'dart:math' as math;
+
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_shadows.dart';
 import '../../../core/routing/app_router.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/mock/app_state.dart';
 import '../../../data/models/models.dart';
+import '../../../data/services/financial_calculator.dart';
 import '../../../shared/widgets/muallim_card.dart';
 import '../../../shared/widgets/muallim_section_header.dart';
 import '../../../shared/widgets/premium_hero_card.dart';
@@ -26,23 +31,37 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(appStateProvider);
-    final personalIncome = state.personalTransactions.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
-    final personalExpense = state.personalTransactions.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
-    final companyIncome = state.companyTransactions.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
-    final companyExpense = state.companyTransactions.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
-    final tradingExpenses = state.vehicleExpenses.fold(0.0, (s, e) => s + e.amount);
-    final tradingInvestment = state.vehicles.fold(0.0, (s, v) => s + v.totalCost);
-    final tradingProfit = state.vehicles.where((v) => v.isSold).fold(0.0, (s, v) => s + (v.profit ?? 0));
+    final currency = state.settings.baseCurrency;
+    final personalIncome = FinancialCalculator.income(state);
+    final personalExpense = FinancialCalculator.expense(state);
+    final companyIncome = FinancialCalculator.income(state, company: true);
+    final companyExpense = FinancialCalculator.expense(state, company: true);
+    final soldIds = state.vehicles.where((v) => v.isSold).map((v) => v.id).toSet();
+    final tradingExpenses = state.vehicleExpenses
+        .where((e) => soldIds.contains(e.vehicleId))
+        .fold<double>(0, (sum, e) => sum + FinancialCalculator.vehicleExpense(state, e));
+    final tradingInvestment = state.vehicles
+        .where((v) => !v.isSold)
+        .fold<double>(0, (sum, v) => sum + FinancialCalculator.vehicleCost(state, v));
+    final tradingProfit = state.vehicles
+            .where((v) => v.isSold)
+            .fold<double>(0, (sum, v) => sum + FinancialCalculator.vehicleProfit(state, v)) -
+        tradingExpenses;
 
     final totalIncome = personalIncome + companyIncome;
-    // Vehicle purchases are capital deployed, not operating expenses. Keep
-    // them in the trading module and measure the consolidated balance from
-    // operating cash flow plus realised trading profit.
     final totalExpenses = personalExpense + companyExpense;
     final totalBalance = totalIncome - totalExpenses + tradingProfit;
-    final recent = [...state.personalTransactions, ...state.companyTransactions]..sort((a, b) => b.date.compareTo(a.date));
+    final recent = [...state.personalTransactions, ...state.companyTransactions]
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final companyIds = state.companyTransactions.map((t) => t.id).toSet();
+    final missingRates = FinancialCalculator.missingRateCount(state);
     final hour = DateTime.now().hour;
-    final greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    final greeting = hour < 12
+        ? 'Good morning'
+        : hour < 17
+            ? 'Good afternoon'
+            : 'Good evening';
+    final trend = _trend(state, _period);
 
     return Container(
       decoration: const BoxDecoration(gradient: AppColors.backgroundSheen),
@@ -57,8 +76,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               children: [
                 PremiumPageHeader(
                   eyebrow: 'Consolidated workspace',
-                  title: '$greeting, Muallim',
-                  subtitle: '${AppFormatters.date(DateTime.now())}   ·   Personal, company & trading in one view',
+                  title: '$greeting, ${state.settings.ownerName.trim().isEmpty ? 'Muallim' : state.settings.ownerName.trim().split(' ').first}',
+                  subtitle:
+                      '${AppFormatters.date(DateTime.now())}   ·   Personal, company & trading in one view',
                   onProfileTap: () => context.push('${AppRoutes.more}/profile'),
                   onNotificationsTap: () => context.push('/notifications'),
                   actions: [
@@ -69,29 +89,55 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 18),
+                if (missingRates > 0)
+                  MuallimCard(
+                    borderColor: AppColors.warning.withValues(alpha: 0.5),
+                    padding: const EdgeInsets.all(14),
+                    onTap: () => context.push('${AppRoutes.more}/exchange-rates'),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.currency_exchange, color: AppColors.warning),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '$missingRates record(s) cannot be converted to $currency '
+                            'because an exchange rate is missing. Add the required rate.',
+                            style: const TextStyle(
+                              color: AppColors.secondaryText,
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 18),
+                      ],
+                    ),
+                  ),
+                if (missingRates > 0) const SizedBox(height: 14),
                 PremiumHeroCard(
                   label: 'Total consolidated balance',
-                  value: AppFormatters.currency(totalBalance),
-                  badge: 'Live',
-                  caption: 'Personal  ·  Muallim System  ·  Muallim Trading',
+                  value: AppFormatters.currency(totalBalance, currency: currency),
+                  badge: 'Local data',
+                  caption:
+                      'Personal  ·  Muallim System  ·  Muallim Trading  ·  $currency',
                   icon: Icons.account_balance_rounded,
                   footer: [
                     PremiumHeroMetric(
                       label: 'Income',
-                      value: AppFormatters.compactCurrency(totalIncome),
+                      value: AppFormatters.compactCurrency(totalIncome, currency: currency),
                       accent: const Color(0xFF7FD6B2),
                       icon: Icons.south_west_rounded,
                     ),
                     PremiumHeroMetric(
                       label: 'Expenses',
-                      value: AppFormatters.compactCurrency(totalExpenses),
+                      value: AppFormatters.compactCurrency(totalExpenses, currency: currency),
                       accent: const Color(0xFFF0A3A3),
                       icon: Icons.north_east_rounded,
                     ),
                     PremiumHeroMetric(
                       label: 'Trading profit',
-                      value: AppFormatters.compactCurrency(tradingProfit),
+                      value: AppFormatters.compactCurrency(tradingProfit, currency: currency),
                       accent: AppColors.brightGold,
                       icon: Icons.trending_up_rounded,
                     ),
@@ -121,9 +167,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               icon: Icons.account_balance_wallet_outlined,
                               accent: AppColors.info,
                               metrics: [
-                                ('Balance', AppFormatters.compactCurrency(personalIncome - personalExpense)),
-                                ('Income', AppFormatters.compactCurrency(personalIncome)),
-                                ('Expenses', AppFormatters.compactCurrency(personalExpense)),
+                                ('Balance', AppFormatters.compactCurrency(personalIncome - personalExpense, currency: currency)),
+                                ('Income', AppFormatters.compactCurrency(personalIncome, currency: currency)),
+                                ('Expenses', AppFormatters.compactCurrency(personalExpense, currency: currency)),
                               ],
                               onTap: () => context.go(AppRoutes.personal),
                             ),
@@ -135,9 +181,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               icon: Icons.business_center_outlined,
                               accent: AppColors.primaryGold,
                               metrics: [
-                                ('Balance', AppFormatters.compactCurrency(companyIncome - companyExpense)),
-                                ('Income', AppFormatters.compactCurrency(companyIncome)),
-                                ('Expenses', AppFormatters.compactCurrency(companyExpense)),
+                                ('Balance', AppFormatters.compactCurrency(companyIncome - companyExpense, currency: currency)),
+                                ('Income', AppFormatters.compactCurrency(companyIncome, currency: currency)),
+                                ('Expenses', AppFormatters.compactCurrency(companyExpense, currency: currency)),
                               ],
                               onTap: () => context.go(AppRoutes.system),
                             ),
@@ -149,15 +195,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               icon: Icons.directions_car_filled_outlined,
                               accent: AppColors.success,
                               metrics: [
-                                ('Invested', AppFormatters.compactCurrency(tradingInvestment)),
-                                ('Expenses', AppFormatters.compactCurrency(tradingExpenses)),
-                                ('Profit', AppFormatters.compactCurrency(tradingProfit)),
+                                ('In stock', AppFormatters.compactCurrency(tradingInvestment, currency: currency)),
+                                ('Sold expenses', AppFormatters.compactCurrency(tradingExpenses, currency: currency)),
+                                ('Profit', AppFormatters.compactCurrency(tradingProfit, currency: currency)),
                               ],
                               onTap: () => context.go(AppRoutes.trading),
                               highlightLast: true,
                             ),
                             const SizedBox(height: 28),
-                            _cashFlowCard(),
+                            _cashFlowCard(state, trend, currency),
                           ],
                         ),
                       ),
@@ -167,7 +213,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const MuallimSectionHeader(title: 'Quick actions', subtitle: 'Jump straight back in'),
+                            const MuallimSectionHeader(
+                              title: 'Quick actions',
+                              subtitle: 'Jump straight back in',
+                            ),
                             const SizedBox(height: 14),
                             _quickActions(context),
                             const SizedBox(height: 28),
@@ -177,7 +226,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               onAction: () => context.push('${AppRoutes.personal}/history'),
                             ),
                             const SizedBox(height: 14),
-                            _recentList(recent),
+                            _recentList(state, recent, companyIds, currency),
                           ],
                         ),
                       ),
@@ -198,9 +247,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     icon: Icons.account_balance_wallet_outlined,
                     accent: AppColors.info,
                     metrics: [
-                      ('Balance', AppFormatters.compactCurrency(personalIncome - personalExpense)),
-                      ('Income', AppFormatters.compactCurrency(personalIncome)),
-                      ('Expenses', AppFormatters.compactCurrency(personalExpense)),
+                      ('Balance', AppFormatters.compactCurrency(personalIncome - personalExpense, currency: currency)),
+                      ('Income', AppFormatters.compactCurrency(personalIncome, currency: currency)),
+                      ('Expenses', AppFormatters.compactCurrency(personalExpense, currency: currency)),
                     ],
                     onTap: () => context.go(AppRoutes.personal),
                   ),
@@ -212,9 +261,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     icon: Icons.business_center_outlined,
                     accent: AppColors.primaryGold,
                     metrics: [
-                      ('Balance', AppFormatters.compactCurrency(companyIncome - companyExpense)),
-                      ('Income', AppFormatters.compactCurrency(companyIncome)),
-                      ('Expenses', AppFormatters.compactCurrency(companyExpense)),
+                      ('Balance', AppFormatters.compactCurrency(companyIncome - companyExpense, currency: currency)),
+                      ('Income', AppFormatters.compactCurrency(companyIncome, currency: currency)),
+                      ('Expenses', AppFormatters.compactCurrency(companyExpense, currency: currency)),
                     ],
                     onTap: () => context.go(AppRoutes.system),
                   ),
@@ -226,17 +275,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     icon: Icons.directions_car_filled_outlined,
                     accent: AppColors.success,
                     metrics: [
-                      ('Invested', AppFormatters.compactCurrency(tradingInvestment)),
-                      ('Expenses', AppFormatters.compactCurrency(tradingExpenses)),
-                      ('Profit', AppFormatters.compactCurrency(tradingProfit)),
+                      ('In stock', AppFormatters.compactCurrency(tradingInvestment, currency: currency)),
+                      ('Sold expenses', AppFormatters.compactCurrency(tradingExpenses, currency: currency)),
+                      ('Profit', AppFormatters.compactCurrency(tradingProfit, currency: currency)),
                     ],
                     onTap: () => context.go(AppRoutes.trading),
                     highlightLast: true,
                   ),
                   const SizedBox(height: 28),
-                  _cashFlowCard(),
+                  _cashFlowCard(state, trend, currency),
                   const SizedBox(height: 28),
-                  const MuallimSectionHeader(title: 'Quick actions', subtitle: 'Jump straight back in'),
+                  const MuallimSectionHeader(
+                    title: 'Quick actions',
+                    subtitle: 'Jump straight back in',
+                  ),
                   const SizedBox(height: 14),
                   _quickActions(context),
                   const SizedBox(height: 28),
@@ -246,7 +298,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     onAction: () => context.push('${AppRoutes.personal}/history'),
                   ),
                   const SizedBox(height: 14),
-                  _recentList(recent),
+                  _recentList(state, recent, companyIds, currency),
                 ],
               ],
             );
@@ -254,6 +306,51 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
       ),
     );
+  }
+
+  List<_TrendPoint> _trend(AppState state, String period) {
+    final now = DateTime.now();
+    final starts = <DateTime>[];
+    for (var i = 5; i >= 0; i--) {
+      if (period == 'Weekly') {
+        final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: i * 7));
+        starts.add(day.subtract(Duration(days: day.weekday - 1)));
+      } else if (period == 'Yearly') {
+        starts.add(DateTime(now.year - i));
+      } else {
+        starts.add(DateTime(now.year, now.month - i));
+      }
+    }
+
+    DateTime endOf(DateTime start, int index) {
+      final next = index + 1 < starts.length
+          ? starts[index + 1]
+          : period == 'Weekly'
+              ? start.add(const Duration(days: 7))
+              : period == 'Yearly'
+                  ? DateTime(start.year + 1)
+                  : DateTime(start.year, start.month + 1);
+      return next;
+    }
+
+    final points = <_TrendPoint>[];
+    for (var i = 0; i < starts.length; i++) {
+      final start = starts[i];
+      final end = endOf(start, i);
+      var income = 0.0;
+      var expense = 0.0;
+      for (final tx in state.allTransactions) {
+        if (tx.date.isBefore(start) || !tx.date.isBefore(end)) continue;
+        final amount = FinancialCalculator.transaction(state, tx);
+        if (tx.type == TransactionType.income) {
+          income += amount;
+        } else {
+          expense += amount;
+        }
+      }
+      points.add(_TrendPoint(date: start, income: income, expense: expense));
+    }
+    return points;
   }
 
   Widget _moduleCard(
@@ -379,9 +476,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _cashFlowCard() {
-    final spotsIncome = const [FlSpot(0, 8), FlSpot(1, 10), FlSpot(2, 9.5), FlSpot(3, 12), FlSpot(4, 11), FlSpot(5, 14)];
-    final spotsExpense = const [FlSpot(0, 5), FlSpot(1, 7), FlSpot(2, 6.5), FlSpot(3, 8), FlSpot(4, 7.5), FlSpot(5, 9)];
+  Widget _cashFlowCard(AppState state, List<_TrendPoint> trend, String currency) {
+    final maxValue = trend.fold<double>(
+      0,
+      (max, p) => math.max(max, math.max(p.income, p.expense)),
+    );
+    final maxY = maxValue <= 0 ? 1.0 : maxValue * 1.2;
+    final hasData = maxValue > 0;
+    final lastNet = trend.isEmpty ? 0.0 : trend.last.income - trend.last.expense;
+    final previousNet = trend.length < 2
+        ? 0.0
+        : trend[trend.length - 2].income - trend[trend.length - 2].expense;
+    final growth = previousNet.abs() < 0.01
+        ? null
+        : ((lastNet - previousNet) / previousNet.abs()) * 100;
 
     return MuallimCard(
       padding: const EdgeInsets.all(22),
@@ -390,13 +498,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Cash flow overview', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.primaryText, letterSpacing: -0.3)),
-                    SizedBox(height: 3),
-                    Text('Six-month income vs. expense trend', style: TextStyle(fontSize: 12, color: AppColors.mutedText)),
+                    const Text('Cash flow overview', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.primaryText, letterSpacing: -0.3)),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${_period == 'Weekly' ? 'Last six weeks' : _period == 'Yearly' ? 'Last six years' : 'Last six months'} income vs. expense in $currency',
+                      style: const TextStyle(fontSize: 12, color: AppColors.mutedText),
+                    ),
                   ],
                 ),
               ),
@@ -423,89 +534,126 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
           const SizedBox(height: 22),
-          SizedBox(
-            height: 240,
-            child: LineChart(
-              LineChartData(
-                minY: 0,
-                maxY: 16,
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) => FlLine(color: AppColors.borderSoft.withValues(alpha: 0.65), strokeWidth: 1),
-                ),
-                titlesData: FlTitlesData(
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 34,
-                      getTitlesWidget: (v, _) => Text('${v.toInt()}k', style: const TextStyle(color: AppColors.mutedText, fontSize: 10)),
+          if (!hasData)
+            SizedBox(
+              height: 180,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.show_chart_rounded, color: AppColors.mutedText, size: 34),
+                    const SizedBox(height: 10),
+                    Text(
+                      'No income or expenses in this period.',
+                      style: const TextStyle(color: AppColors.mutedText),
                     ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      getTitlesWidget: (v, _) {
-                        const months = ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'];
-                        final i = v.toInt();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(i >= 0 && i < months.length ? months[i] : '', style: const TextStyle(color: AppColors.mutedText, fontSize: 10)),
-                        );
-                      },
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () => context.push('${AppRoutes.personal}/add?type=expense'),
+                      child: const Text('Add the first entry'),
                     ),
-                  ),
+                  ],
                 ),
-                borderData: FlBorderData(show: false),
-                lineTouchData: LineTouchData(
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => AppColors.ink,
-                    tooltipBorder: const BorderSide(color: AppColors.inkBorder),
-                    getTooltipItems: (spots) => spots
-                        .map((s) => LineTooltipItem(
-                              '${s.y.toStringAsFixed(1)}k',
-                              TextStyle(color: s.bar.color ?? AppColors.primaryGold, fontWeight: FontWeight.w700, fontSize: 12),
-                            ))
-                        .toList(),
+              ),
+            )
+          else
+            SizedBox(
+              height: 240,
+              child: LineChart(
+                LineChartData(
+                  minY: 0,
+                  maxY: maxY,
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: maxY / 4,
+                    getDrawingHorizontalLine: (_) => FlLine(color: AppColors.borderSoft.withValues(alpha: 0.65), strokeWidth: 1),
                   ),
-                ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: spotsIncome,
-                    isCurved: true,
-                    color: AppColors.success,
-                    barWidth: 3,
-                    dotData: const FlDotData(show: false),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        colors: [AppColors.success.withValues(alpha: 0.16), AppColors.success.withValues(alpha: 0.0)],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
+                  titlesData: FlTitlesData(
+                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 62,
+                        interval: maxY / 4,
+                        getTitlesWidget: (v, _) => Text(
+                          AppFormatters.compactCurrency(v, currency: currency),
+                          style: const TextStyle(color: AppColors.mutedText, fontSize: 9),
+                        ),
+                      ),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        getTitlesWidget: (v, _) {
+                          final i = v.toInt();
+                          if (i < 0 || i >= trend.length) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              _label(trend[i].date),
+                              style: const TextStyle(color: AppColors.mutedText, fontSize: 9),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
-                  LineChartBarData(
-                    spots: spotsExpense,
-                    isCurved: true,
-                    color: AppColors.primaryGold,
-                    barWidth: 3,
-                    dotData: const FlDotData(show: false),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        colors: [AppColors.primaryGold.withValues(alpha: 0.12), AppColors.primaryGold.withValues(alpha: 0.0)],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                      ),
+                  borderData: FlBorderData(show: false),
+                  lineTouchData: LineTouchData(
+                    touchTooltipData: LineTouchTooltipData(
+                      getTooltipColor: (_) => AppColors.ink,
+                      tooltipBorder: const BorderSide(color: AppColors.inkBorder),
+                      getTooltipItems: (spots) => spots
+                          .map((s) => LineTooltipItem(
+                                AppFormatters.currency(s.y, currency: currency),
+                                TextStyle(color: s.bar.color ?? AppColors.primaryGold, fontWeight: FontWeight.w700, fontSize: 12),
+                              ))
+                          .toList(),
                     ),
                   ),
-                ],
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: [
+                        for (var i = 0; i < trend.length; i++)
+                          FlSpot(i.toDouble(), trend[i].income),
+                      ],
+                      isCurved: true,
+                      color: AppColors.success,
+                      barWidth: 3,
+                      dotData: const FlDotData(show: false),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        gradient: LinearGradient(
+                          colors: [AppColors.success.withValues(alpha: 0.16), AppColors.success.withValues(alpha: 0.0)],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
+                      ),
+                    ),
+                    LineChartBarData(
+                      spots: [
+                        for (var i = 0; i < trend.length; i++)
+                          FlSpot(i.toDouble(), trend[i].expense),
+                      ],
+                      isCurved: true,
+                      color: AppColors.primaryGold,
+                      barWidth: 3,
+                      dotData: const FlDotData(show: false),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        gradient: LinearGradient(
+                          colors: [AppColors.primaryGold.withValues(alpha: 0.12), AppColors.primaryGold.withValues(alpha: 0.0)],
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -516,12 +664,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: AppColors.successSoft,
+                  color: growth != null && growth >= 0
+                      ? AppColors.successSoft
+                      : AppColors.warningSoft,
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  'Net +24.5%',
-                  style: TextStyle(color: AppColors.success, fontSize: 10.5, fontWeight: FontWeight.w700),
+                child: Text(
+                  growth == null
+                      ? 'No prior comparison'
+                      : 'Net ${growth >= 0 ? '+' : ''}${growth.toStringAsFixed(1)}%',
+                  style: TextStyle(
+                    color: growth != null && growth >= 0 ? AppColors.success : AppColors.warning,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -529,6 +685,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
     );
+  }
+
+  String _label(DateTime date) {
+    if (_period == 'Weekly') return AppFormatters.shortDate(date);
+    if (_period == 'Yearly') return DateFormat('yyyy').format(date);
+    return DateFormat('MMM').format(date);
   }
 
   Widget _quickActions(BuildContext context) {
@@ -593,15 +755,43 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _recentList(List<MoneyTransaction> recent) {
+  Widget _recentList(
+    AppState state,
+    List<MoneyTransaction> recent,
+    Set<String> companyIds,
+    String currency,
+  ) {
+    if (recent.isEmpty) {
+      return MuallimCard(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            const Icon(Icons.receipt_long_outlined, color: AppColors.mutedText, size: 30),
+            const SizedBox(height: 8),
+            const Text(
+              'No transactions yet',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => context.push('${AppRoutes.personal}/add?type=expense'),
+              child: const Text('Add your first entry'),
+            ),
+          ],
+        ),
+      );
+    }
     return Column(
       children: recent.take(5).map((t) {
         final isIncome = t.type == TransactionType.income;
+        final isCompany = companyIds.contains(t.id);
         final color = isIncome ? AppColors.success : AppColors.error;
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: MuallimCard(
-            onTap: () => context.push('${AppRoutes.personal}/transaction/${t.id}'),
+            onTap: isCompany
+                ? () => context.push('${AppRoutes.system}/expenses')
+                : () => context.push('${AppRoutes.personal}/transaction/${t.id}'),
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
@@ -622,13 +812,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     children: [
                       Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
                       const SizedBox(height: 3),
-                      Text('${t.category}  ·  ${AppFormatters.date(t.date)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.mutedText, fontSize: 11.5)),
+                      Text(
+                        '${isCompany ? 'Company' : 'Personal'}  ·  ${t.category}  ·  ${AppFormatters.shortDate(t.date)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.mutedText, fontSize: 11.5),
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '${isIncome ? '+' : '−'}${AppFormatters.currency(t.amount, currency: t.currency)}',
+                  '${isIncome ? '+' : '−'}${AppFormatters.currency(FinancialCalculator.transaction(state, t), currency: currency)}',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: color),
                 ),
               ],
@@ -638,6 +833,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       }).toList(),
     );
   }
+}
+
+class _TrendPoint {
+  const _TrendPoint({
+    required this.date,
+    required this.income,
+    required this.expense,
+  });
+
+  final DateTime date;
+  final double income;
+  final double expense;
 }
 
 class _ArrowCircle extends StatelessWidget {

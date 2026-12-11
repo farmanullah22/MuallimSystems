@@ -1,9 +1,13 @@
 ﻿import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/routing/app_router.dart';
 import '../../../core/utils/validators.dart';
+import '../../../data/auth/auth_notifier.dart';
+import '../../../data/mock/app_state.dart';
+import '../../../data/models/auth_models.dart';
 import '../widgets/animated_luxury_background.dart';
 import '../widgets/animated_muallim_logo.dart';
 import '../widgets/gold_gradient_button.dart';
@@ -11,21 +15,19 @@ import '../widgets/luxury_text_field.dart';
 import '../widgets/premium_auth_card.dart';
 import '../widgets/premium_biometric_button.dart';
 import '../widgets/premium_brand_title.dart';
-import '../widgets/initial_setup_button.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
+class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'owner@muallimgroup.com');
-  final _passwordController = TextEditingController(text: 'password123');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscurePassword = true;
-  bool _rememberMe = true;
   bool _loading = false;
 
   late final AnimationController _entrance;
@@ -66,14 +68,32 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     FocusScope.of(context).unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _loading = true);
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    final success = await ref.read(authStateProvider.notifier).signIn(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
     if (!mounted) return;
     setState(() => _loading = false);
-    context.go(AppRoutes.home);
+    if (success) context.go(AppRoutes.home);
+  }
+
+  Future<void> _handleBiometricSignIn() async {
+    setState(() => _loading = true);
+    final success = await ref.read(authStateProvider.notifier).signInWithBiometrics();
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (success) context.go(AppRoutes.home);
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AuthState>(authStateProvider, (previous, next) {
+      if (next.error != null && next.error != previous?.error && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(next.error!)),
+        );
+      }
+    });
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 1020) return _desktop(context);
@@ -168,7 +188,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                             const SizedBox(height: 20),
                             Row(
                               children: [
-                                const InitialSetupButton(),
                                 const Spacer(),
                                 Text(
                                   'Secure access to Muallim Group.',
@@ -257,8 +276,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                         ),
                         const Spacer(),
                         const SizedBox(height: 20),
-                        const InitialSetupButton(),
-                        const SizedBox(height: 4),
                         Text(
                           'Secure access to Muallim Group.',
                           textAlign: TextAlign.center,
@@ -317,29 +334,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         const SizedBox(height: 14),
         Row(
           children: [
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: Checkbox(
-                value: _rememberMe,
-                onChanged: _loading ? null : (v) => setState(() => _rememberMe = v ?? false),
-                activeColor: AppColors.primaryGold,
-                checkColor: const Color(0xFF1A1405),
-                side: const BorderSide(color: AppColors.border),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
+            const Expanded(
+              child: Text(
+                'Session expires automatically after 30 days.',
+                style: TextStyle(color: AppColors.secondaryText, fontSize: 11.5),
               ),
             ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: _loading ? null : () => setState(() => _rememberMe = !_rememberMe),
-              child: const Text(
-                'Remember Me',
-                style: TextStyle(color: AppColors.secondaryText, fontSize: 12.5),
-              ),
-            ),
-            const Spacer(),
             TextButton(
               onPressed: _loading ? null : () => context.push(AppRoutes.forgotPassword),
               style: TextButton.styleFrom(
@@ -364,10 +364,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           onPressed: _loading ? null : _handleSignIn,
           isLoading: _loading,
         ),
-        const SizedBox(height: 22),
-        PremiumBiometricButton(
-          onPressed: () => context.push(AppRoutes.biometric),
-        ),
+        if (ref.watch(appStateProvider.select((s) => s.settings.biometricEnabled))) ...[
+          const SizedBox(height: 22),
+          PremiumBiometricButton(onPressed: _handleBiometricSignIn),
+        ],
       ],
     );
   }

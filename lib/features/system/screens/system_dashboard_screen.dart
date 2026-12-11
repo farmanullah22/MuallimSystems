@@ -7,6 +7,7 @@ import '../../../core/routing/app_router.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/mock/app_state.dart';
 import '../../../data/models/models.dart';
+import '../../../data/services/financial_calculator.dart';
 import '../../../shared/widgets/muallim_card.dart';
 import '../../../shared/widgets/muallim_section_header.dart';
 import '../../../shared/widgets/muallim_status_badge.dart';
@@ -21,14 +22,25 @@ class SystemDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(appStateProvider);
+    final currency = state.settings.baseCurrency;
     final employees = state.employees;
-    final active = employees.where((e) => e.status == 'Active').length;
-    final payroll = employees.fold(0.0, (s, e) => s + e.netSalary);
-    final income = state.companyTransactions.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
-    final expenses = state.companyTransactions.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
+    final active = employees.where((e) => e.status.toLowerCase() == 'active').length;
+    final onLeave = employees.where((e) => e.status.toLowerCase().contains('leave')).length;
+    final inactive = employees.length - active - onLeave;
+    final income = FinancialCalculator.income(state, company: true);
+    final expenses = FinancialCalculator.expense(state, company: true);
     final net = income - expenses;
-    final records = [...state.payrollRecords]..sort((a, b) => b.date.compareTo(a.date));
-    final current = records.isEmpty ? null : records.first;
+    final records = [...state.payrollRecords]
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final current = records
+        .where((r) => r.status != 'Cancelled' && r.status != 'Draft')
+        .firstOrNull;
+    final payroll = current != null
+        ? FinancialCalculator.payroll(state, current)
+        : employees
+            .where((e) => e.status.toLowerCase() == 'active')
+            .fold<double>(0, (sum, e) => sum + e.netSalary);
+    final missingRates = FinancialCalculator.missingRateCount(state);
 
     return Container(
       decoration: const BoxDecoration(gradient: AppColors.backgroundSheen),
@@ -57,28 +69,54 @@ class SystemDashboardScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 24),
+                if (missingRates > 0) ...[
+                  MuallimCard(
+                    borderColor: AppColors.warning.withValues(alpha: 0.5),
+                    padding: const EdgeInsets.all(14),
+                    onTap: () => context.push('${AppRoutes.more}/exchange-rates'),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.currency_exchange, color: AppColors.warning),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '$missingRates record(s) cannot be converted to $currency '
+                            'because an exchange rate is missing.',
+                            style: const TextStyle(
+                              color: AppColors.secondaryText,
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 18),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 PremiumHeroCard(
                   label: 'Company net position',
-                  value: AppFormatters.currency(net),
-                  badge: 'Live',
-                  caption: 'Muallim System  ·  ${AppFormatters.monthYear(DateTime.now())}',
+                  value: AppFormatters.currency(net, currency: currency),
+                  badge: 'Local data',
+                  caption: 'Muallim System  ·  ${AppFormatters.monthYear(DateTime.now())}  ·  $currency',
                   icon: Icons.business_center_rounded,
                   footer: [
                     PremiumHeroMetric(
                       label: 'Income',
-                      value: AppFormatters.compactCurrency(income),
+                      value: AppFormatters.compactCurrency(income, currency: currency),
                       accent: const Color(0xFF7FD6B2),
                       icon: Icons.south_west_rounded,
                     ),
                     PremiumHeroMetric(
                       label: 'Expenses',
-                      value: AppFormatters.compactCurrency(expenses),
+                      value: AppFormatters.compactCurrency(expenses, currency: currency),
                       accent: const Color(0xFFF0A3A3),
                       icon: Icons.north_east_rounded,
                     ),
                     PremiumHeroMetric(
-                      label: 'Monthly payroll',
-                      value: AppFormatters.compactCurrency(payroll),
+                      label: 'Payroll',
+                      value: AppFormatters.compactCurrency(payroll, currency: currency),
                       accent: AppColors.brightGold,
                       icon: Icons.payments_rounded,
                     ),
@@ -88,8 +126,12 @@ class SystemDashboardScreen extends ConsumerWidget {
                 _statGrid(
                   employees: employees.length,
                   active: active,
+                  onLeave: onLeave,
+                  inactive: inactive,
                   payroll: payroll,
                   net: net,
+                  income: income,
+                  currency: currency,
                 ),
                 const SizedBox(height: 28),
                 if (wide)
@@ -108,7 +150,7 @@ class SystemDashboardScreen extends ConsumerWidget {
                               onAction: () => context.push('${AppRoutes.system}/payroll'),
                             ),
                             const SizedBox(height: 14),
-                            if (current != null) _payrollCard(context, current) else _emptyCard(context, 'No payroll records yet', 'Generate your first payroll run to see it here.', 'Open payroll', () => context.push('${AppRoutes.system}/payroll')),
+                            if (current != null) _payrollCard(context, state, current, currency) else _emptyCard(context, 'No payroll records yet', 'Generate your first payroll run to see it here.', 'Open payroll', () => context.push('${AppRoutes.system}/payroll')),
                             const SizedBox(height: 28),
                             MuallimSectionHeader(
                               title: 'Team',
@@ -117,9 +159,9 @@ class SystemDashboardScreen extends ConsumerWidget {
                               onAction: () => context.push('${AppRoutes.system}/employees'),
                             ),
                             const SizedBox(height: 14),
-                            ...employees.take(4).map((e) => Padding(
+                ...employees.take(4).map((e) => Padding(
                                   padding: const EdgeInsets.only(bottom: 10),
-                                  child: _employeeTile(context, e),
+                                  child: _employeeTile(context, e, currency),
                                 )),
                           ],
                         ),
@@ -140,7 +182,7 @@ class SystemDashboardScreen extends ConsumerWidget {
                               onAction: () => context.push('${AppRoutes.system}/expenses'),
                             ),
                             const SizedBox(height: 14),
-                            _financeCard(income: income, expenses: expenses, net: net),
+                            _financeCard(income: income, expenses: expenses, net: net, currency: currency),
                           ],
                         ),
                       ),
@@ -163,7 +205,7 @@ class SystemDashboardScreen extends ConsumerWidget {
                     onAction: () => context.push('${AppRoutes.system}/payroll'),
                   ),
                   const SizedBox(height: 14),
-                  if (current != null) _payrollCard(context, current) else _emptyCard(context, 'No payroll records yet', 'Generate your first payroll run to see it here.', 'Open payroll', () => context.push('${AppRoutes.system}/payroll')),
+                  if (current != null) _payrollCard(context, state, current, currency) else _emptyCard(context, 'No payroll records yet', 'Generate your first payroll run to see it here.', 'Open payroll', () => context.push('${AppRoutes.system}/payroll')),
                   const SizedBox(height: 28),
                   MuallimSectionHeader(
                     title: 'Team',
@@ -174,7 +216,7 @@ class SystemDashboardScreen extends ConsumerWidget {
                   const SizedBox(height: 14),
                   ...employees.take(4).map((e) => Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: _employeeTile(context, e),
+                      child: _employeeTile(context, e, currency),
                       )),
                   const SizedBox(height: 18),
                   MuallimSectionHeader(
@@ -183,7 +225,7 @@ class SystemDashboardScreen extends ConsumerWidget {
                     onAction: () => context.push('${AppRoutes.system}/expenses'),
                   ),
                   const SizedBox(height: 14),
-                  _financeCard(income: income, expenses: expenses, net: net),
+                  _financeCard(income: income, expenses: expenses, net: net, currency: currency),
                 ],
               ],
             );
@@ -193,38 +235,48 @@ class SystemDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _statGrid({required int employees, required int active, required double payroll, required double net}) {
+  Widget _statGrid({
+    required int employees,
+    required int active,
+    required int onLeave,
+    required int inactive,
+    required double payroll,
+    required double net,
+    required double income,
+    required String currency,
+  }) {
+    final margin = income <= 0 ? null : (net / income) * 100;
     final cards = [
       PremiumStatCard(
         label: 'Total employees',
         value: '$employees',
         icon: Icons.groups_outlined,
         accent: AppColors.info,
-        trend: '+1',
-        caption: 'One new this quarter',
+        trend: '$active active',
+        caption: employees == 1 ? 'One person on record' : '$employees people on record',
       ),
       PremiumStatCard(
         label: 'Active employees',
         value: '$active',
         icon: Icons.verified_outlined,
         accent: AppColors.success,
-        trend: 'On duty',
-        caption: '${employees - active} on leave',
+        trend: onLeave > 0 ? '$onLeave on leave' : 'On duty',
+        caption: inactive > 0 ? '$inactive inactive or former' : 'All active or on leave',
       ),
       PremiumStatCard(
-        label: 'Monthly payroll',
-        value: AppFormatters.compactCurrency(payroll),
+        label: 'Payroll',
+        value: AppFormatters.compactCurrency(payroll, currency: currency),
         icon: Icons.payments_outlined,
         accent: AppColors.primaryGold,
-        trend: 'On track',
-        caption: 'Gross salary + allowances',
+        trend: 'Recorded',
+        caption: 'Latest payroll or active salary total',
       ),
       PremiumStatCard(
         label: 'Net profit',
-        value: AppFormatters.compactCurrency(net),
+        value: AppFormatters.compactCurrency(net, currency: currency),
         icon: Icons.trending_up_rounded,
         accent: AppColors.secondaryGold,
-        trend: '10.2%',
+        trend: margin == null ? '—' : '${margin.toStringAsFixed(1)}%',
         caption: 'Company income minus expenses',
       ),
     ];
@@ -243,7 +295,11 @@ class SystemDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _payrollCard(BuildContext context, PayrollRecord record) {
+  Widget _payrollCard(BuildContext context, AppState state, PayrollRecord record, String currency) {
+    final net = FinancialCalculator.payroll(state, record);
+    final paidRatio = record.netPayroll <= 0 ? 1.0 : (record.paidAmount / record.netPayroll).clamp(0.0, 1.0);
+    final paid = net * paidRatio;
+    final pending = net - paid;
     final progress = record.netPayroll == 0 ? 0.0 : (record.paidAmount / record.netPayroll).clamp(0.0, 1.0);
     final complete = progress >= 1;
 
@@ -275,7 +331,7 @@ class SystemDashboardScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            AppFormatters.currency(record.netPayroll),
+            AppFormatters.currency(net, currency: currency),
             style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -1.0, color: AppColors.primaryText),
           ),
           const SizedBox(height: 3),
@@ -311,7 +367,7 @@ class SystemDashboardScreen extends ConsumerWidget {
               ),
               const Spacer(),
               Text(
-                'Pending ${AppFormatters.currency(record.pendingAmount)}',
+                'Pending ${AppFormatters.currency(pending, currency: currency)}',
                 style: TextStyle(
                   color: complete ? AppColors.success : AppColors.warning,
                   fontSize: 11,
@@ -323,11 +379,11 @@ class SystemDashboardScreen extends ConsumerWidget {
           const SizedBox(height: 18),
           const Divider(color: AppColors.borderSoft, height: 1),
           const SizedBox(height: 14),
-          _payrollRow('Gross salary', AppFormatters.currency(record.grossSalary)),
+          _payrollRow('Gross salary', AppFormatters.currency(FinancialCalculator.amount(state, value: record.grossSalary * record.exchangeRate, from: record.baseCurrency, asOf: record.date), currency: currency)),
           const SizedBox(height: 9),
-          _payrollRow('Deductions', '− ${AppFormatters.currency(record.totalDeductions)}'),
+          _payrollRow('Deductions', '− ${AppFormatters.currency(FinancialCalculator.amount(state, value: record.totalDeductions * record.exchangeRate, from: record.baseCurrency, asOf: record.date), currency: currency)}'),
           const SizedBox(height: 9),
-          _payrollRow('Paid to date', AppFormatters.currency(record.paidAmount), color: AppColors.success),
+          _payrollRow('Paid to date', AppFormatters.currency(paid, currency: currency), color: AppColors.success),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
@@ -356,7 +412,7 @@ class SystemDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _employeeTile(BuildContext context, Employee e) {
+  Widget _employeeTile(BuildContext context, Employee e, String currency) {
     final parts = e.name.trim().split(' ');
     final initials = parts.length >= 2 ? '${parts.first[0]}${parts.last[0]}' : e.name.substring(0, 1);
     final onLeave = e.status.toLowerCase().contains('leave');
@@ -400,7 +456,7 @@ class SystemDashboardScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                AppFormatters.compactCurrency(e.netSalary),
+                AppFormatters.compactCurrency(e.netSalary, currency: currency),
                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.primaryText),
               ),
               const SizedBox(height: 5),
@@ -458,7 +514,7 @@ class SystemDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _financeCard({required double income, required double expenses, required double net}) {
+  Widget _financeCard({required double income, required double expenses, required double net, required String currency}) {
     final spentRatio = income <= 0 ? 0.0 : (expenses / income).clamp(0.0, 1.0);
     return MuallimCard(
       padding: const EdgeInsets.all(20),
@@ -477,7 +533,7 @@ class SystemDashboardScreen extends ConsumerWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        AppFormatters.currency(net),
+                        AppFormatters.currency(net, currency: currency),
                         style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.7, color: AppColors.success),
                       ),
                     ),
@@ -523,9 +579,9 @@ class SystemDashboardScreen extends ConsumerWidget {
             style: const TextStyle(color: AppColors.mutedText, fontSize: 11),
           ),
           const SizedBox(height: 16),
-          _payrollRow('Income', AppFormatters.currency(income), color: AppColors.success),
+          _payrollRow('Income', AppFormatters.currency(income, currency: currency), color: AppColors.success),
           const SizedBox(height: 9),
-          _payrollRow('Expenses', AppFormatters.currency(expenses), color: AppColors.error),
+          _payrollRow('Expenses', AppFormatters.currency(expenses, currency: currency), color: AppColors.error),
         ],
       ),
     );
