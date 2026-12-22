@@ -14,18 +14,44 @@ import '../../../shared/widgets/premium_action_tile.dart';
 import '../../../shared/widgets/premium_hero_card.dart';
 import '../../../shared/widgets/premium_page_header.dart';
 import '../../../shared/widgets/premium_stat_card.dart';
+import '../widgets/statement_upload_section.dart';
 
 class PersonalDashboardScreen extends ConsumerWidget {
   const PersonalDashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final txs = ref.watch(appStateProvider).personalTransactions;
+    final appState = ref.watch(appStateProvider);
+    final txs = appState.personalTransactions;
+    final statements = appState.personalStatements;
     final income = txs.where((t) => t.type == TransactionType.income).fold(0.0, (s, t) => s + t.amount);
     final expense = txs.where((t) => t.type == TransactionType.expense).fold(0.0, (s, t) => s + t.amount);
+    final statementTax = statements.fold(0.0, (s, st) => s + st.totalTax);
+    final importedDocIds = statements
+        .where((st) => st.importedToLedger)
+        .map((st) => st.documentId)
+        .toSet();
+    final manualTax = txs
+        .where(
+          (t) =>
+              t.type == TransactionType.expense &&
+              !importedDocIds.contains(t.attachmentDocumentId) &&
+              (t.category.toLowerCase().contains('tax') ||
+                  t.title.toLowerCase().contains('tax')),
+        )
+        .fold(0.0, (s, t) => s + t.amount);
+    final totalTax = statementTax + manualTax;
     final balance = income - expense;
     final savingsRate = income == 0 ? 0.0 : ((income - expense) / income).clamp(0.0, 1.0);
     final recent = [...txs]..sort((a, b) => b.date.compareTo(a.date));
+
+    final currenciesUsed = <String>{
+      for (final s in statements) s.currency,
+      for (final t in txs) t.currency,
+    };
+    final displayCurrency = currenciesUsed.length == 1
+        ? currenciesUsed.first
+        : appState.settings.baseCurrency;
 
     final categoryTotals = <String, double>{};
     for (final t in txs.where((t) => t.type == TransactionType.expense)) {
@@ -61,22 +87,28 @@ class PersonalDashboardScreen extends ConsumerWidget {
                 const SizedBox(height: 24),
                 PremiumHeroCard(
                   label: 'Available balance',
-                  value: AppFormatters.currency(balance),
+                  value: AppFormatters.currency(balance, currency: displayCurrency),
                   badge: 'Live',
-                  caption: 'Across all personal accounts',
+                  caption: 'Across all personal accounts ($displayCurrency)',
                   icon: Icons.account_balance_wallet_rounded,
                   footer: [
                     PremiumHeroMetric(
                       label: 'Income',
-                      value: AppFormatters.compactCurrency(income),
+                      value: AppFormatters.compactCurrency(income, currency: displayCurrency),
                       accent: const Color(0xFF7FD6B2),
                       icon: Icons.south_west_rounded,
                     ),
                     PremiumHeroMetric(
                       label: 'Expenses',
-                      value: AppFormatters.compactCurrency(expense),
+                      value: AppFormatters.compactCurrency(expense, currency: displayCurrency),
                       accent: const Color(0xFFF0A3A3),
                       icon: Icons.north_east_rounded,
+                    ),
+                    PremiumHeroMetric(
+                      label: 'Total tax',
+                      value: AppFormatters.compactCurrency(totalTax, currency: displayCurrency),
+                      accent: const Color(0xFFF6C875),
+                      icon: Icons.receipt_long_rounded,
                     ),
                     PremiumHeroMetric(
                       label: 'Savings rate',
@@ -87,7 +119,22 @@ class PersonalDashboardScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 24),
-                _statGrid(income: income, expense: expense, balance: balance, savingsRate: savingsRate),
+                _statGrid(
+                  income: income,
+                  expense: expense,
+                  totalTax: totalTax,
+                  balance: balance,
+                  savingsRate: savingsRate,
+                  fileCount: statements.length,
+                  currency: displayCurrency,
+                ),
+                const SizedBox(height: 28),
+                MuallimSectionHeader(
+                  title: 'File Uploads & Table Scanner',
+                  subtitle: 'Upload PDF, Excel, CSV or other files — stored with timestamp & full table view',
+                ),
+                const SizedBox(height: 14),
+                const StatementUploadSection(),
                 const SizedBox(height: 28),
                 if (wide)
                   Row(
@@ -177,46 +224,58 @@ class PersonalDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _statGrid({required double income, required double expense, required double balance, required double savingsRate}) {
+  Widget _statGrid({
+    required double income,
+    required double expense,
+    required double totalTax,
+    required double balance,
+    required double savingsRate,
+    required int fileCount,
+    required String currency,
+  }) {
     final cards = [
       PremiumStatCard(
         label: 'Total balance',
-        value: AppFormatters.compactCurrency(balance),
+        value: AppFormatters.compactCurrency(balance, currency: currency),
         icon: Icons.account_balance_wallet_outlined,
         accent: AppColors.primaryGold,
-        trend: '12.4%',
-        caption: 'vs. last month',
+        trend: '$fileCount file(s)',
+        caption: 'Uploaded & stored',
       ),
       PremiumStatCard(
-        label: 'Monthly income',
-        value: AppFormatters.compactCurrency(income),
+        label: 'Total income',
+        value: AppFormatters.compactCurrency(income, currency: currency),
         icon: Icons.south_west_rounded,
         accent: AppColors.success,
-        trend: '8.1%',
-        caption: 'Two income sources',
+        trend: 'Live',
+        caption: 'Ledger & scanned inflows',
       ),
       PremiumStatCard(
-        label: 'Monthly expenses',
-        value: AppFormatters.compactCurrency(expense),
+        label: 'Total expenses',
+        value: AppFormatters.compactCurrency(expense, currency: currency),
         icon: Icons.north_east_rounded,
         accent: AppColors.error,
-        trend: '3.2%',
-        trendPositive: false,
-        caption: savingsRate > 0.5 ? 'Below budget' : 'Watch closely',
+        trend: '${(savingsRate * 100).round()}% saved',
+        trendPositive: savingsRate >= 0.25,
+        caption: savingsRate > 0.5 ? 'Below budget' : 'Tracked expenses',
       ),
       PremiumStatCard(
-        label: 'Savings rate',
-        value: '${(savingsRate * 100).round()}%',
-        icon: Icons.savings_outlined,
-        accent: AppColors.info,
-        trend: 'Healthy',
-        caption: 'Of monthly income retained',
+        label: 'Total tax',
+        value: AppFormatters.compactCurrency(totalTax, currency: currency),
+        icon: Icons.receipt_long_outlined,
+        accent: AppColors.warning,
+        trend: 'Tax',
+        caption: 'Extracted & tax entries',
       ),
     ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 860 ? 4 : 2;
+        final columns = constraints.maxWidth >= 860
+            ? 4
+            : constraints.maxWidth >= 340
+                ? 2
+                : 1;
         const spacing = 12.0;
         final width = (constraints.maxWidth - (spacing * (columns - 1))) / columns;
         return Wrap(

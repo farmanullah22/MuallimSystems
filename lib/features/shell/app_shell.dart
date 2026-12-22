@@ -1,46 +1,171 @@
 ﻿import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/routing/app_router.dart';
 import '../../core/utils/responsive.dart';
+import '../../data/auth/auth_notifier.dart';
+import '../../data/models/auth_models.dart';
 
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.child, required this.location});
 
   final Widget child;
   final String location;
 
-  int get _index {
-    if (location.startsWith(AppRoutes.personal)) return 1;
-    if (location.startsWith(AppRoutes.system)) return 2;
-    if (location.startsWith(AppRoutes.trading)) return 3;
-    if (location.startsWith(AppRoutes.more)) return 4;
-    return 0;
+  List<_NavItem> _itemsFor(WorkspacePortal portal) {
+    return switch (portal) {
+      WorkspacePortal.personal => const [
+          _NavItem(
+            icon: Icons.account_balance_wallet_outlined,
+            activeIcon: Icons.account_balance_wallet_rounded,
+            label: 'Personal',
+            route: AppRoutes.personal,
+          ),
+          _NavItem(
+            icon: Icons.history_outlined,
+            activeIcon: Icons.history_rounded,
+            label: 'Transactions',
+            route: '${AppRoutes.personal}/history',
+          ),
+          _NavItem(
+            icon: Icons.category_outlined,
+            activeIcon: Icons.category_rounded,
+            label: 'Categories',
+            route: '${AppRoutes.personal}/categories',
+          ),
+          _NavItem(
+            icon: Icons.pie_chart_outline_rounded,
+            activeIcon: Icons.pie_chart_rounded,
+            label: 'Budgets',
+            route: '${AppRoutes.personal}/budget',
+          ),
+          _NavItem(
+            icon: Icons.grid_view_outlined,
+            activeIcon: Icons.grid_view_rounded,
+            label: 'Settings',
+            route: AppRoutes.more,
+          ),
+        ],
+      WorkspacePortal.systems => const [
+          _NavItem(
+            icon: Icons.business_center_outlined,
+            activeIcon: Icons.business_center_rounded,
+            label: 'Systems',
+            route: AppRoutes.system,
+          ),
+          _NavItem(
+            icon: Icons.people_outline_rounded,
+            activeIcon: Icons.people_rounded,
+            label: 'Employees',
+            route: '${AppRoutes.system}/employees',
+          ),
+          _NavItem(
+            icon: Icons.payments_outlined,
+            activeIcon: Icons.payments_rounded,
+            label: 'Payroll',
+            route: '${AppRoutes.system}/payroll',
+          ),
+          _NavItem(
+            icon: Icons.folder_outlined,
+            activeIcon: Icons.folder_rounded,
+            label: 'Documents',
+            route: '${AppRoutes.system}/documents',
+          ),
+          _NavItem(
+            icon: Icons.grid_view_outlined,
+            activeIcon: Icons.grid_view_rounded,
+            label: 'Settings',
+            route: AppRoutes.more,
+          ),
+        ],
+      WorkspacePortal.trading => const [
+          _NavItem(
+            icon: Icons.directions_car_outlined,
+            activeIcon: Icons.directions_car_filled_rounded,
+            label: 'Trading',
+            route: AppRoutes.trading,
+          ),
+          _NavItem(
+            icon: Icons.local_shipping_outlined,
+            activeIcon: Icons.local_shipping_rounded,
+            label: 'Vehicles',
+            route: '${AppRoutes.trading}/cars',
+          ),
+          _NavItem(
+            icon: Icons.inventory_2_outlined,
+            activeIcon: Icons.inventory_2_rounded,
+            label: 'Containers',
+            route: '${AppRoutes.trading}/containers',
+          ),
+          _NavItem(
+            icon: Icons.bar_chart_outlined,
+            activeIcon: Icons.bar_chart_rounded,
+            label: 'Reports',
+            route: '${AppRoutes.trading}/reports',
+          ),
+          _NavItem(
+            icon: Icons.grid_view_outlined,
+            activeIcon: Icons.grid_view_rounded,
+            label: 'Settings',
+            route: AppRoutes.more,
+          ),
+        ],
+    };
   }
 
-  void _onTap(BuildContext context, int index) {
-    switch (index) {
-      case 0:
-        context.go(AppRoutes.home);
-      case 1:
-        context.go(AppRoutes.personal);
-      case 2:
-        context.go(AppRoutes.system);
-      case 3:
-        context.go(AppRoutes.trading);
-      case 4:
-        context.go(AppRoutes.more);
+  int _selectedIndex(List<_NavItem> items) {
+    // Prefer longest prefix match so sub-routes select their specific nav item.
+    var bestIndex = 0;
+    var bestLength = -1;
+    for (var i = 0; i < items.length; i++) {
+      final route = items[i].route;
+      if (location == route || location.startsWith('$route/')) {
+        if (route.length > bestLength) {
+          bestLength = route.length;
+          bestIndex = i;
+        }
+      }
+    }
+    return bestIndex;
+  }
+
+  void _onTap(BuildContext context, List<_NavItem> items, int index) {
+    final route = items[index].route;
+    if (route == AppRoutes.personal ||
+        route == AppRoutes.system ||
+        route == AppRoutes.trading ||
+        route == AppRoutes.more ||
+        route == AppRoutes.home) {
+      context.go(route);
+    } else {
+      context.go(route);
     }
   }
 
-  Future<void> _logout(BuildContext context) async {
+  Future<void> _switchPortal(
+    BuildContext context,
+    WidgetRef ref,
+    WorkspacePortal portal,
+  ) async {
+    await ref.read(authStateProvider.notifier).switchPortal(portal);
+    if (context.mounted) {
+      context.go(portal.route);
+    }
+  }
+
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Sign out'),
         content: const Text('Are you sure you want to sign out of Muallim Group?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Sign out', style: TextStyle(color: AppColors.error)),
@@ -48,33 +173,56 @@ class AppShell extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true && context.mounted) context.go(AppRoutes.login);
+    if (ok == true) {
+      await ref.read(authStateProvider.notifier).signOut();
+      if (context.mounted) context.go(AppRoutes.login);
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authStateProvider);
+    final portal = auth.activePortal;
+    final items = _itemsFor(portal);
+    final selected = _selectedIndex(items);
+    final ownerName = (auth.ownerName ?? '').trim().isEmpty
+        ? 'Muallim Owner'
+        : auth.ownerName!.trim();
+
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= AppBreakpoints.desktop) {
-          return _desktop(context);
+          return _desktop(context, ref, portal, items, selected, ownerName);
         }
         if (constraints.maxWidth >= AppBreakpoints.tablet) {
-          return _tablet(context);
+          return _tablet(context, ref, portal, items, selected);
         }
-        return _mobile(context);
+        return _mobile(context, ref, portal, items, selected);
       },
     );
   }
 
-  Widget _desktop(BuildContext context) {
+  Widget _desktop(
+    BuildContext context,
+    WidgetRef ref,
+    WorkspacePortal portal,
+    List<_NavItem> items,
+    int selected,
+    String ownerName,
+  ) {
     return Scaffold(
       backgroundColor: AppColors.primaryBackground,
       body: Row(
         children: [
           _Sidebar(
-            index: _index,
-            onTap: (i) => _onTap(context, i),
-            onLogout: () => _logout(context),
+            portal: portal,
+            items: items,
+            index: selected,
+            ownerName: ownerName,
+            onTap: (i) => _onTap(context, items, i),
+            onSwitchPortal: (p) => _switchPortal(context, ref, p),
+            onOverview: () => context.go(AppRoutes.home),
+            onLogout: () => _logout(context, ref),
           ),
           Expanded(child: _ContentFrame(child: child)),
         ],
@@ -82,7 +230,13 @@ class AppShell extends StatelessWidget {
     );
   }
 
-  Widget _tablet(BuildContext context) {
+  Widget _tablet(
+    BuildContext context,
+    WidgetRef ref,
+    WorkspacePortal portal,
+    List<_NavItem> items,
+    int selected,
+  ) {
     return Scaffold(
       backgroundColor: AppColors.ink,
       body: Row(
@@ -92,17 +246,28 @@ class AppShell extends StatelessWidget {
             child: SafeArea(
               right: false,
               child: NavigationRail(
-                selectedIndex: _index,
-                onDestinationSelected: (i) => _onTap(context, i),
+                selectedIndex: selected,
+                onDestinationSelected: (i) => _onTap(context, items, i),
                 labelType: NavigationRailLabelType.none,
                 minWidth: 84,
                 groupAlignment: -0.7,
-                leading: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
-                  child: _BrandMark(size: 38),
+                leading: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: PopupMenuButton<WorkspacePortal>(
+                    tooltip: 'Switch workspace (${portal.label})',
+                    onSelected: (p) => _switchPortal(context, ref, p),
+                    itemBuilder: (_) => [
+                      for (final p in WorkspacePortal.values)
+                        PopupMenuItem(
+                          value: p,
+                          child: Text(p.label),
+                        ),
+                    ],
+                    child: const _BrandMark(size: 38),
+                  ),
                 ),
                 destinations: [
-                  for (final item in _navItems)
+                  for (final item in items)
                     NavigationRailDestination(
                       icon: Tooltip(message: item.label, child: Icon(item.icon)),
                       selectedIcon: Tooltip(message: item.label, child: Icon(item.activeIcon)),
@@ -113,7 +278,7 @@ class AppShell extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 16),
                   child: IconButton(
                     tooltip: 'Sign out',
-                    onPressed: () => _logout(context),
+                    onPressed: () => _logout(context, ref),
                     icon: const Icon(Icons.logout_rounded, color: AppColors.onInkFaint, size: 20),
                   ),
                 ),
@@ -126,13 +291,84 @@ class AppShell extends StatelessWidget {
     );
   }
 
-  Widget _mobile(BuildContext context) {
+  Widget _mobile(
+    BuildContext context,
+    WidgetRef ref,
+    WorkspacePortal portal,
+    List<_NavItem> items,
+    int selected,
+  ) {
     return Scaffold(
       backgroundColor: AppColors.primaryBackground,
-      body: child,
+      body: Column(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              color: AppColors.secondaryBackground,
+              border: Border(bottom: BorderSide(color: AppColors.borderSoft)),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  children: [
+                    const _BrandMark(size: 30),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: PopupMenuButton<WorkspacePortal>(
+                        onSelected: (p) => _switchPortal(context, ref, p),
+                        itemBuilder: (_) => [
+                          for (final p in WorkspacePortal.values)
+                            PopupMenuItem(value: p, child: Text(p.label)),
+                        ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                portal.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.primaryText,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: AppColors.primaryGold,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Sign out',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _logout(context, ref),
+                      icon: const Icon(
+                        Icons.logout_rounded,
+                        size: 18,
+                        color: AppColors.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      ),
       bottomNavigationBar: _MobileNav(
-        index: _index,
-        onTap: (i) => _onTap(context, i),
+        items: items,
+        index: selected,
+        onTap: (i) => _onTap(context, items, i),
       ),
     );
   }
@@ -171,19 +407,25 @@ class _NavItem {
   final String route;
 }
 
-const _navItems = <_NavItem>[
-  _NavItem(icon: Icons.space_dashboard_outlined, activeIcon: Icons.space_dashboard_rounded, label: 'Overview', route: AppRoutes.home),
-  _NavItem(icon: Icons.account_balance_wallet_outlined, activeIcon: Icons.account_balance_wallet_rounded, label: 'Personal', route: AppRoutes.personal),
-  _NavItem(icon: Icons.business_center_outlined, activeIcon: Icons.business_center_rounded, label: 'System', route: AppRoutes.system),
-  _NavItem(icon: Icons.directions_car_outlined, activeIcon: Icons.directions_car_filled_rounded, label: 'Trading', route: AppRoutes.trading),
-  _NavItem(icon: Icons.grid_view_outlined, activeIcon: Icons.grid_view_rounded, label: 'More', route: AppRoutes.more),
-];
-
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.index, required this.onTap, required this.onLogout});
+  const _Sidebar({
+    required this.portal,
+    required this.items,
+    required this.index,
+    required this.ownerName,
+    required this.onTap,
+    required this.onSwitchPortal,
+    required this.onOverview,
+    required this.onLogout,
+  });
 
+  final WorkspacePortal portal;
+  final List<_NavItem> items;
   final int index;
+  final String ownerName;
   final ValueChanged<int> onTap;
+  final ValueChanged<WorkspacePortal> onSwitchPortal;
+  final VoidCallback onOverview;
   final VoidCallback onLogout;
 
   @override
@@ -199,9 +441,9 @@ class _Sidebar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(24, 26, 24, 22),
-              child: _SidebarBrand(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 18),
+              child: _SidebarBrand(portalLabel: portal.label),
             ),
             Container(height: 1, color: Colors.white.withValues(alpha: 0.055)),
             Expanded(
@@ -210,21 +452,32 @@ class _Sidebar extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const _NavLabel('Workspace'),
+                    _NavLabel(portal.label),
                     const SizedBox(height: 8),
-                    for (var i = 0; i < 4; i++)
+                    for (var i = 0; i < items.length - 1; i++)
                       _SidebarNavItem(
-                        item: _navItems[i],
+                        item: items[i],
                         selected: index == i,
                         onTap: () => onTap(i),
                       ),
-                    const SizedBox(height: 22),
-                    const _NavLabel('Account'),
+                    const SizedBox(height: 20),
+                    const _NavLabel('Account & Switch'),
                     const SizedBox(height: 8),
                     _SidebarNavItem(
-                      item: _navItems[4],
-                      selected: index == 4,
-                      onTap: () => onTap(4),
+                      item: items.last,
+                      selected: index == items.length - 1,
+                      onTap: () => onTap(items.length - 1),
+                    ),
+                    const SizedBox(height: 6),
+                    _SidebarActionButton(
+                      icon: Icons.space_dashboard_outlined,
+                      label: 'All Workspaces Overview',
+                      onTap: onOverview,
+                    ),
+                    const SizedBox(height: 10),
+                    _PortalSwitcherCard(
+                      current: portal,
+                      onChanged: onSwitchPortal,
                     ),
                   ],
                 ),
@@ -232,11 +485,15 @@ class _Sidebar extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              child: _SystemStatusCard(),
+              child: _SystemStatusCard(portalLabel: portal.label),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
-              child: _UserCard(onLogout: onLogout),
+              child: _UserCard(
+                ownerName: ownerName,
+                portalLabel: portal.label,
+                onLogout: onLogout,
+              ),
             ),
           ],
         ),
@@ -245,8 +502,98 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
+class _PortalSwitcherCard extends StatelessWidget {
+  const _PortalSwitcherCard({required this.current, required this.onChanged});
+
+  final WorkspacePortal current;
+  final ValueChanged<WorkspacePortal> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.035),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<WorkspacePortal>(
+          value: current,
+          isExpanded: true,
+          dropdownColor: AppColors.elevatedCard,
+          iconEnabledColor: AppColors.primaryGold,
+          style: const TextStyle(
+            color: AppColors.onInk,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+          items: WorkspacePortal.values
+              .map(
+                (p) => DropdownMenuItem(
+                  value: p,
+                  child: Text('Switch: ${p.label}'),
+                ),
+              )
+              .toList(),
+          onChanged: (value) {
+            if (value != null && value != current) onChanged(value);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarActionButton extends StatelessWidget {
+  const _SidebarActionButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: AppColors.onInkFaint),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.onInkMuted,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SidebarBrand extends StatelessWidget {
-  const _SidebarBrand();
+  const _SidebarBrand({required this.portalLabel});
+
+  final String portalLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -254,30 +601,36 @@ class _SidebarBrand extends StatelessWidget {
       children: [
         const _BrandMark(size: 42),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'MUALLIM GROUP',
-              style: TextStyle(
-                color: AppColors.onInk,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 2.1,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'MUALLIM GROUP',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.onInk,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 2.1,
+                ),
               ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              'BUSINESS SUITE',
-              style: TextStyle(
-                color: AppColors.onInkFaint,
-                fontSize: 8.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 2.2,
+              const SizedBox(height: 3),
+              Text(
+                portalLabel.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.brightGold,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.8,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -344,7 +697,11 @@ class _NavLabel extends StatelessWidget {
 }
 
 class _SidebarNavItem extends StatelessWidget {
-  const _SidebarNavItem({required this.item, required this.selected, required this.onTap});
+  const _SidebarNavItem({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
 
   final _NavItem item;
   final bool selected;
@@ -408,6 +765,10 @@ class _SidebarNavItem extends StatelessWidget {
 }
 
 class _SystemStatusCard extends StatelessWidget {
+  const _SystemStatusCard({required this.portalLabel});
+
+  final String portalLabel;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -434,19 +795,23 @@ class _SystemStatusCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'All systems operational',
+                  '$portalLabel active',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.onInkMuted, fontSize: 10.5, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: AppColors.onInkMuted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           const Text(
-            'Workspace synced just now',
+            'Local vault persisted & ready',
             style: TextStyle(color: AppColors.onInkFaint, fontSize: 10),
           ),
         ],
@@ -456,9 +821,22 @@ class _SystemStatusCard extends StatelessWidget {
 }
 
 class _UserCard extends StatelessWidget {
-  const _UserCard({required this.onLogout});
+  const _UserCard({
+    required this.ownerName,
+    required this.portalLabel,
+    required this.onLogout,
+  });
 
+  final String ownerName;
+  final String portalLabel;
   final VoidCallback onLogout;
+
+  String get _initials {
+    final parts = ownerName.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'MO';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -482,28 +860,39 @@ class _UserCard extends StatelessWidget {
                 end: Alignment.bottomRight,
               ),
             ),
-            child: const Center(
-              child: Text('MO', style: TextStyle(color: Color(0xFF171104), fontWeight: FontWeight.w800, fontSize: 11)),
+            child: Center(
+              child: Text(
+                _initials,
+                style: const TextStyle(
+                  color: Color(0xFF171104),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Muallim Owner',
+                  ownerName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.onInk, fontSize: 12, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: AppColors.onInk,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Owner workspace',
+                  portalLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: AppColors.onInkFaint, fontSize: 9.5),
+                  style: const TextStyle(color: AppColors.onInkFaint, fontSize: 9.5),
                 ),
               ],
             ),
@@ -521,8 +910,13 @@ class _UserCard extends StatelessWidget {
 }
 
 class _MobileNav extends StatelessWidget {
-  const _MobileNav({required this.index, required this.onTap});
+  const _MobileNav({
+    required this.items,
+    required this.index,
+    required this.onTap,
+  });
 
+  final List<_NavItem> items;
   final int index;
   final ValueChanged<int> onTap;
 
@@ -546,10 +940,10 @@ class _MobileNav extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
           child: Row(
             children: [
-              for (var i = 0; i < _navItems.length; i++)
+              for (var i = 0; i < items.length; i++)
                 Expanded(
                   child: _MobileNavItem(
-                    item: _navItems[i],
+                    item: items[i],
                     selected: index == i,
                     onTap: () => onTap(i),
                   ),
@@ -563,7 +957,11 @@ class _MobileNav extends StatelessWidget {
 }
 
 class _MobileNavItem extends StatelessWidget {
-  const _MobileNavItem({required this.item, required this.selected, required this.onTap});
+  const _MobileNavItem({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
 
   final _NavItem item;
   final bool selected;

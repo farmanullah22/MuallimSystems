@@ -47,10 +47,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (state.recoveryCode != null) state = state.copyWith(clearRecoveryCode: true);
   }
 
-  Future<bool> signIn({required String email, required String password}) async {
+  Future<bool> signIn({
+    String? email,
+    required String password,
+    WorkspacePortal portal = WorkspacePortal.personal,
+  }) async {
     state = state.copyWith(busy: true, clearError: true);
     try {
-      final next = await _repository.signIn(email: email, password: password);
+      final next = await _repository.signIn(
+        email: email,
+        password: password,
+        portal: portal,
+      );
       state = next;
       return true;
     } on AuthException catch (e) {
@@ -63,6 +71,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return false;
     }
+  }
+
+  Future<void> switchPortal(WorkspacePortal portal) async {
+    await _repository.savePortal(portal);
+    state = state.copyWith(activePortal: portal);
   }
 
   Future<AuthSetupResult?> completeSetup({
@@ -216,7 +229,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<BiometricAvailability> biometricAvailability() => _biometrics.availability();
 
-  Future<bool> signInWithBiometrics() async {
+  Future<bool> signInWithBiometrics({
+    WorkspacePortal portal = WorkspacePortal.personal,
+  }) async {
     state = state.copyWith(busy: true, clearError: true);
     final availability = await _biometrics.availability();
     if (availability != BiometricAvailability.available) {
@@ -243,7 +258,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return false;
     }
     try {
-      final next = await _repository.signInAfterBiometric();
+      final next = await _repository.signInAfterBiometric(portal: portal);
       state = next;
       return true;
     } on AuthException catch (e) {

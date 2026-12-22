@@ -27,6 +27,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  WorkspacePortal _selectedPortal = WorkspacePortal.personal;
+  bool _showEmailField = false;
   bool _obscurePassword = true;
   bool _loading = false;
 
@@ -37,6 +39,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   @override
   void initState() {
     super.initState();
+    final auth = ref.read(authStateProvider);
+    _selectedPortal = auth.activePortal;
+    if ((auth.ownerEmail ?? '').isNotEmpty) {
+      _emailController.text = auth.ownerEmail!;
+    } else {
+      _showEmailField = true;
+    }
     _entrance = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
     _formFade = CurvedAnimation(parent: _entrance, curve: const Interval(0.15, 1.0, curve: Curves.easeOut));
     _formSlide = Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero).animate(
@@ -71,18 +80,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     final success = await ref.read(authStateProvider.notifier).signIn(
           email: _emailController.text,
           password: _passwordController.text,
+          portal: _selectedPortal,
         );
     if (!mounted) return;
     setState(() => _loading = false);
-    if (success) context.go(AppRoutes.home);
+    if (success) context.go(_selectedPortal.route);
   }
 
   Future<void> _handleBiometricSignIn() async {
     setState(() => _loading = true);
-    final success = await ref.read(authStateProvider.notifier).signInWithBiometrics();
+    final success = await ref.read(authStateProvider.notifier).signInWithBiometrics(
+          portal: _selectedPortal,
+        );
     if (!mounted) return;
     setState(() => _loading = false);
-    if (success) context.go(AppRoutes.home);
+    if (success) context.go(_selectedPortal.route);
   }
 
   @override
@@ -299,19 +311,159 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   }
 
   Widget _formFields() {
+    final ownerEmail = ref.watch(authStateProvider.select((s) => s.ownerEmail ?? ''));
+    final hasOwnerEmail = ownerEmail.isNotEmpty;
+
+    IconData portalIcon(WorkspacePortal portal) {
+      return switch (portal) {
+        WorkspacePortal.personal => Icons.account_balance_wallet_outlined,
+        WorkspacePortal.systems => Icons.business_center_outlined,
+        WorkspacePortal.trading => Icons.directions_car_outlined,
+      };
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LuxuryTextField(
-          controller: _emailController,
-          label: 'Email Address',
-          hint: 'Enter your email',
-          icon: Icons.email_outlined,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          validator: AppValidators.email,
+        const Text(
+          'Select Dashboard',
+          style: TextStyle(
+            color: AppColors.secondaryText,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<WorkspacePortal>(
+          initialValue: _selectedPortal,
+          dropdownColor: AppColors.elevatedCard,
+          iconEnabledColor: AppColors.primaryGold,
+          style: const TextStyle(
+            color: AppColors.primaryText,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+          selectedItemBuilder: (context) => WorkspacePortal.values
+              .map(
+                (portal) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    portal.label,
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppColors.elevatedCard,
+            prefixIcon: Icon(
+              portalIcon(_selectedPortal),
+              color: AppColors.primaryGold,
+              size: 20,
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.borderSoft),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.borderSoft),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.primaryGold, width: 1.4),
+            ),
+          ),
+          items: WorkspacePortal.values
+              .map(
+                (portal) => DropdownMenuItem<WorkspacePortal>(
+                  value: portal,
+                  child: Text(
+                    portal.label,
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+          onChanged: _loading
+              ? null
+              : (value) {
+                  if (value != null) {
+                    setState(() => _selectedPortal = value);
+                  }
+                },
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _selectedPortal.subtitle,
+          style: const TextStyle(
+            color: AppColors.mutedText,
+            fontSize: 11.5,
+          ),
         ),
         const SizedBox(height: 18),
+        if (hasOwnerEmail && !_showEmailField) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.softGoldBackground,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.primaryGold.withValues(alpha: 0.24)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.verified_user_outlined, size: 17, color: AppColors.primaryGold),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    ownerEmail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _loading ? null : () => setState(() => _showEmailField = true),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Change',
+                    style: TextStyle(color: AppColors.primaryGold, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+        ] else ...[
+          LuxuryTextField(
+            controller: _emailController,
+            label: 'Email Address',
+            hint: 'Enter your email',
+            icon: Icons.email_outlined,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            validator: AppValidators.email,
+          ),
+          const SizedBox(height: 18),
+        ],
         LuxuryTextField(
           controller: _passwordController,
           label: 'Password',
@@ -360,7 +512,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
         ),
         const SizedBox(height: 24),
         GoldGradientButton(
-          label: 'Sign In',
+          label: 'Login to ${_selectedPortal.label}',
           onPressed: _loading ? null : _handleSignIn,
           isLoading: _loading,
         ),

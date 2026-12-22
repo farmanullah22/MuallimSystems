@@ -1,3 +1,39 @@
+enum WorkspacePortal {
+  personal(
+    label: 'Personal',
+    subtitle: 'Personal finance & statement scanner',
+    route: '/personal',
+  ),
+  systems(
+    label: 'Muallim Systems',
+    subtitle: 'Employees, payroll & company operations',
+    route: '/system',
+  ),
+  trading(
+    label: 'Muallim Trading',
+    subtitle: 'Vehicles, containers & global trading',
+    route: '/trading',
+  );
+
+  const WorkspacePortal({
+    required this.label,
+    required this.subtitle,
+    required this.route,
+  });
+
+  final String label;
+  final String subtitle;
+  final String route;
+
+  static WorkspacePortal fromName(String? value) {
+    if (value == null) return WorkspacePortal.personal;
+    for (final portal in WorkspacePortal.values) {
+      if (portal.name == value) return portal;
+    }
+    return WorkspacePortal.personal;
+  }
+}
+
 class OwnerAccount {
   OwnerAccount({
     required this.id,
@@ -87,6 +123,7 @@ class AuthState {
     this.ownerName,
     this.ownerEmail,
     this.expiresAt,
+    this.activePortal = WorkspacePortal.personal,
     this.busy = false,
     this.error,
     this.recoveryCode,
@@ -97,6 +134,7 @@ class AuthState {
   final String? ownerName;
   final String? ownerEmail;
   final DateTime? expiresAt;
+  final WorkspacePortal activePortal;
   final bool busy;
   final String? error;
 
@@ -112,6 +150,7 @@ class AuthState {
     String? ownerName,
     String? ownerEmail,
     DateTime? expiresAt,
+    WorkspacePortal? activePortal,
     bool? busy,
     String? error,
     String? recoveryCode,
@@ -125,6 +164,7 @@ class AuthState {
         ownerName: ownerName ?? this.ownerName,
         ownerEmail: ownerEmail ?? this.ownerEmail,
         expiresAt: clearExpiry ? null : expiresAt ?? this.expiresAt,
+        activePortal: activePortal ?? this.activePortal,
         busy: busy ?? this.busy,
         error: clearError ? null : error ?? this.error,
         recoveryCode: clearRecoveryCode ? null : recoveryCode ?? this.recoveryCode,

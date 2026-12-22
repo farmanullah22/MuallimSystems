@@ -82,6 +82,7 @@ class AuthRepository {
       ownerName: owner.name,
       ownerEmail: owner.email,
       expiresAt: expiresAt,
+      activePortal: WorkspacePortal.fromName(session['portal'] as String?),
     );
   }
 
@@ -126,7 +127,11 @@ class AuthRepository {
     return AuthSetupResult(state: state, recoveryCode: recoveryCode);
   }
 
-  Future<AuthState> signIn({required String email, required String password}) async {
+  Future<AuthState> signIn({
+    String? email,
+    required String password,
+    WorkspacePortal portal = WorkspacePortal.personal,
+  }) async {
     final locked = _lockedUntil;
     if (locked != null && DateTime.now().isBefore(locked)) {
       final seconds = locked.difference(DateTime.now()).inSeconds + 1;
@@ -136,7 +141,9 @@ class AuthRepository {
     if (owner == null) {
       throw const AuthException('No owner account exists. Complete setup first.');
     }
-    final matches = _normalizeEmail(email) == _normalizeEmail(owner.email) &&
+    final effectiveEmail =
+        (email == null || email.trim().isEmpty) ? owner.email : email;
+    final matches = _normalizeEmail(effectiveEmail) == _normalizeEmail(owner.email) &&
         PasswordHasher.verify(
           password,
           owner.passwordSalt,
@@ -153,30 +160,45 @@ class AuthRepository {
         );
       }
       final remaining = _maxAttempts - _failedAttempts;
-      throw AuthException('Invalid email or password. $remaining attempt(s) remaining.');
+      throw AuthException('Invalid password or credentials. $remaining attempt(s) remaining.');
     }
     _failedAttempts = 0;
     _lockedUntil = null;
-    return _startSession(owner);
+    return _startSession(owner, portal: portal);
   }
 
   /// Creates a session after the operating system has successfully verified a
   /// biometric prompt. This is never called from normal password flows.
-  Future<AuthState> signInAfterBiometric() async {
+  Future<AuthState> signInAfterBiometric({
+    WorkspacePortal portal = WorkspacePortal.personal,
+  }) async {
     final owner = await loadOwner();
     if (owner == null) throw const AuthException('No owner account exists.');
     if (!owner.biometricEnabled) {
       throw const AuthException('Biometric login is disabled for this account.');
     }
-    return _startSession(owner);
+    return _startSession(owner, portal: portal);
   }
 
-  Future<AuthState> _startSession(OwnerAccount owner) async {
+  Future<void> savePortal(WorkspacePortal portal) async {
+    final session = await _sessionStore.read();
+    if (session == null) return;
+    await _sessionStore.write({
+      ...session,
+      'portal': portal.name,
+    });
+  }
+
+  Future<AuthState> _startSession(
+    OwnerAccount owner, {
+    WorkspacePortal portal = WorkspacePortal.personal,
+  }) async {
     final expiresAt = DateTime.now().add(sessionDuration);
     final token = PasswordHasher.randomToken();
     await _sessionStore.write({
       'token': token,
       'email': owner.email,
+      'portal': portal.name,
       'expiresAt': expiresAt.toIso8601String(),
     });
     return AuthState(
@@ -185,6 +207,7 @@ class AuthRepository {
       ownerName: owner.name,
       ownerEmail: owner.email,
       expiresAt: expiresAt,
+      activePortal: portal,
     );
   }
 

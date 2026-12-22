@@ -1273,6 +1273,248 @@ class AppDocument {
       );
 }
 
+// ---------------------------------------------------------------------------
+// Personal Statement & File Table Scan Models
+// ---------------------------------------------------------------------------
+
+class ScannedTable {
+  ScannedTable({
+    required this.name,
+    required this.headers,
+    required this.rows,
+  });
+
+  final String name;
+  final List<String> headers;
+  final List<List<String>> rows;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'headers': headers,
+        'rows': rows,
+      };
+
+  factory ScannedTable.fromJson(Map<String, dynamic> json) {
+    final rawHeaders = json['headers'];
+    final headers = rawHeaders is List
+        ? rawHeaders.map((e) => e?.toString() ?? '').toList(growable: false)
+        : const <String>[];
+    final rawRows = json['rows'];
+    final rows = rawRows is List
+        ? rawRows
+            .whereType<List>()
+            .map((row) => row.map((cell) => cell?.toString() ?? '').toList(growable: false))
+            .toList(growable: false)
+        : const <List<String>>[];
+    return ScannedTable(
+      name: _str(json['name'], 'Table'),
+      headers: headers,
+      rows: rows,
+    );
+  }
+}
+
+class ScannedTransactionItem {
+  ScannedTransactionItem({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.amount,
+    required this.type,
+    required this.date,
+    this.taxAmount = 0,
+    this.isTax = false,
+    this.paymentMethod = 'Bank',
+    this.currency = 'USD',
+    this.notes = '',
+    this.tableName = 'Table 1',
+    this.rowNumber = 1,
+  });
+
+  final String id;
+  final String title;
+  final String category;
+  final double amount;
+  final double taxAmount;
+  final bool isTax;
+  final TransactionType type;
+  final DateTime date;
+  final String paymentMethod;
+  final String currency;
+  final String notes;
+  final String tableName;
+  final int rowNumber;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'category': category,
+        'amount': amount,
+        'taxAmount': taxAmount,
+        'isTax': isTax,
+        'type': type.name,
+        'date': date.toIso8601String(),
+        'paymentMethod': paymentMethod,
+        'currency': currency,
+        'notes': notes,
+        'tableName': tableName,
+        'rowNumber': rowNumber,
+      };
+
+  factory ScannedTransactionItem.fromJson(Map<String, dynamic> json) => ScannedTransactionItem(
+        id: _str(json['id']),
+        title: _str(json['title']),
+        category: _str(json['category'], 'Other'),
+        amount: _dbl(json['amount']),
+        taxAmount: _dbl(json['taxAmount']),
+        isTax: _bool(json['isTax']),
+        type: _enumByName(TransactionType.values, json['type'], TransactionType.expense),
+        date: _date(json['date']),
+        paymentMethod: _str(json['paymentMethod'], 'Bank'),
+        currency: _str(json['currency'], 'USD'),
+        notes: _str(json['notes']),
+        tableName: _str(json['tableName'], 'Table 1'),
+        rowNumber: _int(json['rowNumber'], 1),
+      );
+}
+
+class PersonalStatementRecord {
+  PersonalStatementRecord({
+    required this.id,
+    required this.documentId,
+    required this.fileName,
+    required this.extension,
+    this.mimeType = 'application/octet-stream',
+    required this.sizeBytes,
+    required this.uploadedAt,
+    this.currency = 'USD',
+    this.status = 'scanned',
+    this.statusNote = '',
+    this.totalIncome = 0,
+    this.totalExpense = 0,
+    this.totalTax = 0,
+    this.subtotalAmount = 0,
+    this.calculationChecks = const [],
+    this.tables = const [],
+    this.items = const [],
+    this.importedToLedger = false,
+  });
+
+  final String id;
+  final String documentId;
+  final String fileName;
+  final String extension;
+  final String mimeType;
+  final int sizeBytes;
+  final DateTime uploadedAt;
+  final String currency;
+  final String status;
+  final String statusNote;
+  final double totalIncome;
+  final double totalExpense;
+  final double totalTax;
+  final double subtotalAmount;
+  final List<String> calculationChecks;
+  final List<ScannedTable> tables;
+  final List<ScannedTransactionItem> items;
+  final bool importedToLedger;
+
+  double get netAmount => totalIncome - totalExpense;
+  String get typeLabel => extension.toUpperCase();
+  String get sizeLabel => formatDocumentSize(sizeBytes);
+  List<ScannedTransactionItem> get expenseItems =>
+      items.where((i) => i.type == TransactionType.expense).toList(growable: false);
+  List<ScannedTransactionItem> get incomeItems =>
+      items.where((i) => i.type == TransactionType.income).toList(growable: false);
+  List<ScannedTransactionItem> get taxItems =>
+      items.where((i) => i.isTax || i.taxAmount > 0).toList(growable: false);
+
+  PersonalStatementRecord copyWith({
+    String? status,
+    String? statusNote,
+    double? totalIncome,
+    double? totalExpense,
+    double? totalTax,
+    double? subtotalAmount,
+    List<String>? calculationChecks,
+    List<ScannedTable>? tables,
+    List<ScannedTransactionItem>? items,
+    bool? importedToLedger,
+  }) =>
+      PersonalStatementRecord(
+        id: id,
+        documentId: documentId,
+        fileName: fileName,
+        extension: extension,
+        mimeType: mimeType,
+        sizeBytes: sizeBytes,
+        uploadedAt: uploadedAt,
+        currency: currency,
+        status: status ?? this.status,
+        statusNote: statusNote ?? this.statusNote,
+        totalIncome: totalIncome ?? this.totalIncome,
+        totalExpense: totalExpense ?? this.totalExpense,
+        totalTax: totalTax ?? this.totalTax,
+        subtotalAmount: subtotalAmount ?? this.subtotalAmount,
+        calculationChecks: calculationChecks ?? this.calculationChecks,
+        tables: tables ?? this.tables,
+        items: items ?? this.items,
+        importedToLedger: importedToLedger ?? this.importedToLedger,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'documentId': documentId,
+        'fileName': fileName,
+        'extension': extension,
+        'mimeType': mimeType,
+        'sizeBytes': sizeBytes,
+        'uploadedAt': uploadedAt.toIso8601String(),
+        'currency': currency,
+        'status': status,
+        'statusNote': statusNote,
+        'totalIncome': totalIncome,
+        'totalExpense': totalExpense,
+        'totalTax': totalTax,
+        'subtotalAmount': subtotalAmount,
+        'calculationChecks': calculationChecks,
+        'tables': tables.map((e) => e.toJson()).toList(),
+        'items': items.map((e) => e.toJson()).toList(),
+        'importedToLedger': importedToLedger,
+      };
+
+  factory PersonalStatementRecord.fromJson(Map<String, dynamic> json) => PersonalStatementRecord(
+        id: _str(json['id']),
+        documentId: _str(json['documentId']),
+        fileName: _str(json['fileName']),
+        extension: _str(json['extension'], 'file').toLowerCase(),
+        mimeType: _str(json['mimeType'], 'application/octet-stream'),
+        sizeBytes: _int(json['sizeBytes']),
+        uploadedAt: _date(json['uploadedAt']),
+        currency: _str(json['currency'], 'USD'),
+        status: _str(json['status'], 'scanned'),
+        statusNote: _str(json['statusNote']),
+        totalIncome: _dbl(json['totalIncome']),
+        totalExpense: _dbl(json['totalExpense']),
+        totalTax: _dbl(json['totalTax']),
+        subtotalAmount: _dbl(json['subtotalAmount']),
+        calculationChecks: _stringList(json['calculationChecks']),
+        tables: (json['tables'] is List)
+            ? (json['tables'] as List)
+                .whereType<Map>()
+                .map((e) => ScannedTable.fromJson(Map<String, dynamic>.from(e)))
+                .toList(growable: false)
+            : const [],
+        items: (json['items'] is List)
+            ? (json['items'] as List)
+                .whereType<Map>()
+                .map((e) => ScannedTransactionItem.fromJson(Map<String, dynamic>.from(e)))
+                .toList(growable: false)
+            : const [],
+        importedToLedger: _bool(json['importedToLedger']),
+      );
+}
+
 class AppNotification {
   AppNotification({
     required this.id,
@@ -1560,6 +1802,7 @@ class AppState {
     this.vehicleExpenses = const [],
     this.containers = const [],
     this.documents = const [],
+    this.personalStatements = const [],
     this.notifications = const [],
     this.exchangeRates = const [],
     this.auditLogs = const [],
@@ -1581,6 +1824,7 @@ class AppState {
   final List<VehicleExpense> vehicleExpenses;
   final List<ShippingContainer> containers;
   final List<AppDocument> documents;
+  final List<PersonalStatementRecord> personalStatements;
   final List<AppNotification> notifications;
   final List<ExchangeRate> exchangeRates;
   final List<AuditLog> auditLogs;
@@ -1605,6 +1849,7 @@ class AppState {
     List<VehicleExpense>? vehicleExpenses,
     List<ShippingContainer>? containers,
     List<AppDocument>? documents,
+    List<PersonalStatementRecord>? personalStatements,
     List<AppNotification>? notifications,
     List<ExchangeRate>? exchangeRates,
     List<AuditLog>? auditLogs,
@@ -1628,6 +1873,7 @@ class AppState {
       vehicleExpenses: vehicleExpenses ?? this.vehicleExpenses,
       containers: containers ?? this.containers,
       documents: documents ?? this.documents,
+      personalStatements: personalStatements ?? this.personalStatements,
       notifications: notifications ?? this.notifications,
       exchangeRates: exchangeRates ?? this.exchangeRates,
       auditLogs: auditLogs ?? this.auditLogs,
@@ -1651,6 +1897,7 @@ class AppState {
         'vehicleExpenses': vehicleExpenses.map((e) => e.toJson()).toList(),
         'containers': containers.map((e) => e.toJson()).toList(),
         'documents': documents.map((e) => e.toJson()).toList(),
+        'personalStatements': personalStatements.map((e) => e.toJson()).toList(),
         'notifications': notifications.map((e) => e.toJson()).toList(),
         'exchangeRates': exchangeRates.map((e) => e.toJson()).toList(),
         'auditLogs': auditLogs.map((e) => e.toJson()).toList(),
@@ -1687,6 +1934,7 @@ class AppState {
       vehicleExpenses: list('vehicleExpenses', VehicleExpense.fromJson),
       containers: list('containers', ShippingContainer.fromJson),
       documents: list('documents', AppDocument.fromJson),
+      personalStatements: list('personalStatements', PersonalStatementRecord.fromJson),
       notifications: list('notifications', AppNotification.fromJson),
       exchangeRates: list('exchangeRates', ExchangeRate.fromJson),
       auditLogs: list('auditLogs', AuditLog.fromJson),

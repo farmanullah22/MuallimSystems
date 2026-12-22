@@ -1336,6 +1336,233 @@ class AppStateNotifier extends StateNotifier<AppState> {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // Personal statements & scanned files
+  // -------------------------------------------------------------------------
+
+  List<MoneyTransaction> _transactionsFromStatement(PersonalStatementRecord record) {
+    final base = state.settings.baseCurrency;
+    final created = <MoneyTransaction>[];
+    for (final item in record.items) {
+      if (item.amount <= 0) continue;
+      final rate = item.currency == base
+          ? 1.0
+          : rateToBase(item.currency, date: item.date);
+      final effectiveCurrency = item.currency.isNotEmpty ? item.currency : base;
+      final effectiveRate = rate != null && rate > 0 ? rate : 1.0;
+      created.add(
+        MoneyTransaction(
+          id: _uuid.v4(),
+          title: item.title,
+          category: item.category.isEmpty ? 'Other' : item.category,
+          amount: item.amount,
+          currency: effectiveCurrency,
+          date: item.date,
+          paymentMethod: item.paymentMethod.isEmpty ? 'Bank' : item.paymentMethod,
+          type: item.type,
+          description: [
+            if (item.taxAmount > 0)
+              'Tax: ${item.taxAmount.toStringAsFixed(2)} $effectiveCurrency',
+            'Source: ${record.fileName} (${item.tableName}, row ${item.rowNumber})',
+            if (item.notes.isNotEmpty) item.notes,
+          ].join(' · '),
+          attachment: record.fileName,
+          attachmentDocumentId: record.documentId,
+          exchangeRate: effectiveRate,
+          baseCurrency: base,
+          baseAmount: item.amount * effectiveRate,
+        ),
+      );
+    }
+    return created;
+  }
+
+  Future<void> addPersonalStatement(
+    PersonalStatementRecord record,
+    AppDocument document, {
+    bool importToLedger = true,
+  }) async {
+    const maxBytes = 20 * 1024 * 1024;
+    if (document.sizeBytes > maxBytes) {
+      throw const AppDataException('Files must be 20 MB or smaller.');
+    }
+
+    final imported = importToLedger
+        ? _transactionsFromStatement(record)
+        : const <MoneyTransaction>[];
+    final storedRecord = record.copyWith(
+      importedToLedger: importToLedger && imported.isNotEmpty,
+    );
+
+    await _commit(
+      state.copyWith(
+        documents: [document, ...state.documents],
+        personalStatements: [storedRecord, ...state.personalStatements],
+        personalTransactions: [...imported, ...state.personalTransactions],
+      ),
+      action: 'create',
+      entityType: 'personalStatement',
+      entityId: storedRecord.id,
+      description:
+          'Uploaded "${storedRecord.fileName}" (${storedRecord.tables.length} tables, ${storedRecord.items.length} entries)',
+    );
+  }
+
+  Future<int> importStatementToLedger(String statementId) async {
+    final record =
+        state.personalStatements.where((s) => s.id == statementId).firstOrNull;
+    if (record == null) {
+      throw const AppDataException('Uploaded statement record not found.');
+    }
+    if (record.importedToLedger) {
+      throw const AppDataException('This file has already been imported into Personal Transactions.');
+    }
+    final imported = _transactionsFromStatement(record);
+    if (imported.isEmpty) {
+      throw const AppDataException('No scannable transactions were found in this file.');
+    }
+
+    await _commit(
+      state.copyWith(
+        personalTransactions: [...imported, ...state.personalTransactions],
+        personalStatements: state.personalStatements
+            .map((s) => s.id == statementId ? s.copyWith(importedToLedger: true) : s)
+            .toList(),
+      ),
+      action: 'import',
+      entityType: 'personalStatement',
+      entityId: statementId,
+      description: 'Imported ${imported.length} transactions from "${record.fileName}"',
+    );
+    return imported.length;
+  }
+
+  Future<void> deletePersonalStatement(
+    String statementId, {
+    bool removeImportedTransactions = false,
+  }) async {
+    final record =
+        state.personalStatements.where((s) => s.id == statementId).firstOrNull;
+    if (record == null) {
+      throw const AppDataException('Uploaded statement record not found.');
+    }
+    final nextStatements =
+        state.personalStatements.where((s) => s.id != statementId).toList();
+    final nextDocs =
+        state.documents.where((d) => d.id != record.documentId).toList();
+    final nextTransactions = removeImportedTransactions
+        ? state.personalTransactions
+            .where((t) => t.attachmentDocumentId != record.documentId)
+            .toList()
+        : state.personalTransactions;
+
+    await _commit(
+      state.copyWith(
+        personalStatements: nextStatements,
+        documents: nextDocs,
+        personalTransactions: nextTransactions,
+      ),
+      action: 'delete',
+      entityType: 'personalStatement',
+      entityId: statementId,
+      description: 'Removed uploaded statement "${record.fileName}"',
+    );
+  }
+
+  /// Flips all scanned items in a statement between Income and Expense and
+  /// updates any linked personal transactions in the ledger.
+  Future<void> toggleStatementDirection(String statementId) async {
+    final record =
+        state.personalStatements.where((s) => s.id == statementId).firstOrNull;
+    if (record == null || record.items.isEmpty) return;
+
+    final targetType = record.totalIncome >= record.totalExpense
+        ? TransactionType.expense
+        : TransactionType.income;
+
+    final updatedItems = record.items
+        .map(
+          (item) => ScannedTransactionItem(
+            id: item.id,
+            title: item.title,
+            category: targetType == TransactionType.income && item.category == 'Other'
+                ? 'Income'
+                : item.category,
+            amount: item.amount,
+            taxAmount: item.taxAmount,
+            isTax: item.isTax,
+            type: targetType,
+            date: item.date,
+            paymentMethod: item.paymentMethod,
+            currency: item.currency,
+            notes: item.notes,
+            tableName: item.tableName,
+            rowNumber: item.rowNumber,
+          ),
+        )
+        .toList(growable: false);
+
+    final nextIncome = targetType == TransactionType.income
+        ? updatedItems.fold<double>(0, (s, i) => s + i.amount)
+        : 0.0;
+    final nextExpense = targetType == TransactionType.expense
+        ? updatedItems.fold<double>(0, (s, i) => s + i.amount)
+        : 0.0;
+
+    final updatedRecord = record.copyWith(
+      items: updatedItems,
+      totalIncome: nextIncome,
+      totalExpense: nextExpense,
+    );
+
+    final updatedTxs = state.personalTransactions.map((tx) {
+      if (tx.attachmentDocumentId != record.documentId) return tx;
+      return tx.copyWith(type: targetType);
+    }).toList(growable: false);
+
+    await _commit(
+      state.copyWith(
+        personalStatements: state.personalStatements
+            .map((s) => s.id == statementId ? updatedRecord : s)
+            .toList(),
+        personalTransactions: updatedTxs,
+      ),
+      action: 'update',
+      entityType: 'personalStatement',
+      entityId: statementId,
+      description: 'Marked "${record.fileName}" entries as ${targetType.name}',
+    );
+  }
+
+  /// Clears all Personal Dashboard transactions, scanned statements, and
+  /// uploaded personal documents while keeping Company & Trading data intact.
+  Future<void> clearPersonalData() async {
+    final personalDocIds = state.personalStatements
+        .map((s) => s.documentId)
+        .toSet();
+    final remainingDocs = state.documents
+        .where(
+          (d) =>
+              d.category != 'Personal Documents' &&
+              d.linkedEntityType != 'personalStatement' &&
+              !personalDocIds.contains(d.id),
+        )
+        .toList();
+
+    await _commit(
+      state.copyWith(
+        personalTransactions: const [],
+        archivedPersonalTransactions: const [],
+        personalStatements: const [],
+        documents: remainingDocs,
+      ),
+      action: 'clear',
+      entityType: 'personalWorkspace',
+      entityId: 'personal',
+      description: 'Cleared all Personal Dashboard transactions and uploaded files',
+    );
+  }
+
   Future<void> markAllNotificationsRead() async {
     if (state.notifications.every((n) => n.read)) return;
     await _commit(

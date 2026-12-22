@@ -9,7 +9,25 @@ import '../constants/app_spacing.dart';
 class AppTextStyles {
   AppTextStyles._();
 
-  static TextStyle get display => GoogleFonts.inter(
+  static TextStyle _inter({
+    double? fontSize,
+    FontWeight? fontWeight,
+    double? letterSpacing,
+    double? height,
+    Color? color,
+  }) {
+    final base = TextStyle(
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      letterSpacing: letterSpacing,
+      height: height,
+      color: color,
+    );
+    if (!GoogleFonts.config.allowRuntimeFetching) return base;
+    return GoogleFonts.inter(textStyle: base);
+  }
+
+  static TextStyle get display => _inter(
         fontSize: 40,
         fontWeight: FontWeight.w800,
         letterSpacing: -1.4,
@@ -17,7 +35,7 @@ class AppTextStyles {
         color: AppColors.primaryText,
       );
 
-  static TextStyle get h1 => GoogleFonts.inter(
+  static TextStyle get h1 => _inter(
         fontSize: 30,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.9,
@@ -25,54 +43,54 @@ class AppTextStyles {
         color: AppColors.primaryText,
       );
 
-  static TextStyle get h2 => GoogleFonts.inter(
+  static TextStyle get h2 => _inter(
         fontSize: 22,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.4,
         color: AppColors.primaryText,
       );
 
-  static TextStyle get metricLarge => GoogleFonts.inter(
+  static TextStyle get metricLarge => _inter(
         fontSize: 30,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.9,
         color: AppColors.primaryText,
       );
 
-  static TextStyle get metric => GoogleFonts.inter(
+  static TextStyle get metric => _inter(
         fontSize: 22,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.3,
         color: AppColors.primaryText,
       );
 
-  static TextStyle get sectionTitle => GoogleFonts.inter(
+  static TextStyle get sectionTitle => _inter(
         fontSize: 18,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.2,
         color: AppColors.primaryText,
       );
 
-  static TextStyle get cardTitle => GoogleFonts.inter(
+  static TextStyle get cardTitle => _inter(
         fontSize: 15,
         fontWeight: FontWeight.w600,
         color: AppColors.primaryText,
       );
 
-  static TextStyle get label => GoogleFonts.inter(
+  static TextStyle get label => _inter(
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: AppColors.secondaryText,
       );
 
-  static TextStyle get caption => GoogleFonts.inter(
+  static TextStyle get caption => _inter(
         fontSize: 11,
         fontWeight: FontWeight.w500,
         color: AppColors.mutedText,
       );
 
   /// Uppercase micro-label used above titles and on hero panels.
-  static TextStyle get overline => GoogleFonts.inter(
+  static TextStyle get overline => _inter(
         fontSize: 10.5,
         fontWeight: FontWeight.w700,
         letterSpacing: 1.8,
@@ -85,7 +103,10 @@ class AppTheme {
 
   static ThemeData get dark {
     final base = ThemeData.dark(useMaterial3: true);
-    final textTheme = GoogleFonts.interTextTheme(base.textTheme).apply(
+    final fontTheme = GoogleFonts.config.allowRuntimeFetching
+        ? GoogleFonts.interTextTheme(base.textTheme)
+        : base.textTheme;
+    final textTheme = fontTheme.apply(
       bodyColor: AppColors.primaryText,
       displayColor: AppColors.primaryText,
     );

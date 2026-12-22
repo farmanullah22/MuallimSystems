@@ -109,7 +109,7 @@ GoRouter createRouter(WidgetRef ref) {
       }
 
       // Authenticated users never need the auth screens.
-      if (publicRoutes.contains(location)) return AppRoutes.home;
+      if (publicRoutes.contains(location)) return auth.activePortal.route;
       return null;
     },
     routes: [
